@@ -20,6 +20,7 @@ struct Revision {
 struct Reference { std::string name, id; };
 struct Snapshot {
     std::string root, name, branch, head, operation, author, email;
+    size_t ahead = 0, behind = 0;
     std::vector<Change> changes;
     std::vector<Revision> history;
     std::vector<Reference> branches, tags, remotes, stashes, submodules, worktrees;
@@ -29,12 +30,14 @@ enum class Action {
     Branch, Checkout, DeleteBranch, Tag, DeleteTag, AddRemote, DeleteRemote,
     Fetch, Push, Pull, Stash, ApplyStash, PopStash, DropStash,
     Merge, CherryPick, Revert, Rebase, Continue, Abort,
-    ResetSoft, ResetMixed, ResetHard, Identity, ResolveOurs, ResolveTheirs
+    InteractiveRebase, ResetSoft, ResetMixed, ResetHard, Identity, ResolveOurs, ResolveTheirs
 };
 struct Request {
     Action action = Action::Refresh;
     std::string root, value, extra, username, token;
     int depth = 300;
+    bool auto_stash = true, background = false;
+    std::string credential_origin;
 };
 struct PatchRow {
     std::string text;

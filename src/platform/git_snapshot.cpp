@@ -44,6 +44,9 @@ void snapshot(git_repository* r, int depth, app::Snapshot& s) {
         s.head=oid(git_reference_target(head));
         s.branch=git_repository_head_detached(r)==1 ? "Detached "+s.head.substr(0,8) : str(git_reference_shorthand(head));
     }
+    Ref upstream;
+    if(!s.head.empty() && git_branch_upstream(upstream.out(),head)==0 && git_reference_target(upstream))
+        check(git_graph_ahead_behind(&s.ahead,&s.behind,r,git_reference_target(head),git_reference_target(upstream)));
     switch(git_repository_state(r)) {
     case GIT_REPOSITORY_STATE_NONE: break;
     case GIT_REPOSITORY_STATE_MERGE: s.operation="Merge"; break;

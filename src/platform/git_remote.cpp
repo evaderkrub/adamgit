@@ -6,8 +6,16 @@ struct Login { const app::Request& q; bool used=false; std::string url, rejected
 git_remote_callbacks callbacks(Login& login) {
     git_remote_callbacks cb=GIT_REMOTE_CALLBACKS_INIT;
     cb.payload=&login;
-    cb.credentials=[](git_credential** out,const char* url,const char*,unsigned allowed,void* data) {
+    cb.credentials=[](git_credential** out,const char* url,const char* username,unsigned allowed,void* data) {
         auto& l=*static_cast<Login*>(data);
+        if((allowed & GIT_CREDENTIAL_USERNAME) && username)return git_credential_username_new(out,username);
+        if((allowed & GIT_CREDENTIAL_SSH_KEY) && !l.used) {
+            l.used=true;
+            return git_credential_ssh_key_from_agent(out,username?username:"git");
+        }
+        app::HostProject p;
+        if(!l.q.credential_origin.empty() && (!app::parse_remote(l.url,p) || p.origin!=l.q.credential_origin))
+            return static_cast<int>(GIT_PASSTHROUGH);
         if(l.used || l.q.token.empty() || !(allowed&GIT_CREDENTIAL_USERPASS_PLAINTEXT) ||
            !l.url.starts_with("https://") || l.url!=str(url)) return static_cast<int>(GIT_PASSTHROUGH);
         l.used=true;

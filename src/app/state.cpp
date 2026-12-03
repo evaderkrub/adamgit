@@ -25,6 +25,8 @@ std::string serialize_settings(const Settings& s) {
     out += std::string("show_home=") + (s.show_home ? "1" : "0") + "\n";
     out += std::string("show_inspector=") + (s.show_inspector ? "1" : "0") + "\n";
     out += std::string("show_log=") + (s.show_log ? "1" : "0") + "\n";
+    out += std::string("auto_stash=")+(s.auto_stash?"1\n":"0\n");
+    out += std::string("auto_fetch=")+(s.auto_fetch?"1\n":"0\n");
     return out;
 }
 
@@ -70,6 +72,10 @@ bool parse_settings(std::string_view text, Settings& out, std::string& error) {
             int percent = 0;
             if (!parse_int(value, percent)) return fail("ui_scale_percent must be a whole number.");
             parsed.ui_scale = clamp_scale(static_cast<float>(percent) / 100.0f);
+        } else if(key=="auto_stash") {
+            if(!parse_bool(value,parsed.auto_stash))return fail("auto_stash must be 0 or 1.");
+        } else if(key=="auto_fetch") {
+            if(!parse_bool(value,parsed.auto_fetch))return fail("auto_fetch must be 0 or 1.");
         } else if (key == "show_home") {
             if (!parse_bool(value, parsed.show_home)) return fail("show_home must be 0 or 1.");
         } else if (key == "show_inspector") {

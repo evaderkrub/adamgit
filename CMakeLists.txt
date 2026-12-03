@@ -38,8 +38,36 @@ set(REGEX_BACKEND builtin CACHE STRING "" FORCE)
 if(UNIX AND NOT APPLE)
   set(OPENSSL_USE_STATIC_LIBS TRUE)
 endif()
-FetchContent_Declare(gitcore URL https://github.com/libgit2/libgit2/archive/f7164261c9bc0a7e0ebf767c584e5192810a8b24.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+set(GITSLOP_TESTING ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_STATIC_LIBS ON CACHE BOOL "" FORCE)
+set(ENABLE_ZLIB_COMPRESSION OFF CACHE BOOL "" FORCE)
+if(WIN32)
+  set(CRYPTO_BACKEND WinCNG CACHE STRING "" FORCE)
+  set(ENABLE_ECDSA_WINCNG ON CACHE BOOL "" FORCE)
+else()
+  set(CRYPTO_BACKEND OpenSSL CACHE STRING "" FORCE)
+  set(OPENSSL_USE_STATIC_LIBS TRUE)
+endif()
+FetchContent_Declare(sshcore URL https://github.com/libssh2/libssh2/archive/a312b43325e3383c865a87bb1d26cb52e3292641.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(sshcore)
+set(BUILD_TESTING ${GITSLOP_TESTING})
+set(LIBSSH2_INCLUDE_DIR "${sshcore_SOURCE_DIR}/include")
+set(LIBSSH2_LIBRARY libssh2_static)
+set(USE_SSH libssh2 CACHE STRING "" FORCE)
+# libgit2 probes system pkg-config before checking CMake targets. Select the
+# fetched SSH library explicitly, including on machines with a MinGW SDK.
+FetchContent_Declare(gitcore URL https://github.com/libgit2/libgit2/archive/f7164261c9bc0a7e0ebf767c584e5192810a8b24.tar.gz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE SOURCE_SUBDIR gitslop-managed)
 FetchContent_MakeAvailable(gitcore)
+set(ssh_selector "${gitcore_SOURCE_DIR}/cmake/SelectSSH.cmake")
+file(READ "${ssh_selector}" ssh_selection)
+if(ssh_selection MATCHES "find_pkglibraries\\(LIBSSH2 libssh2\\)")
+  string(REPLACE "find_pkglibraries(LIBSSH2 libssh2)" "set(LIBSSH2_FOUND TRUE)\n  set(LIBSSH2_LIBRARIES libssh2_static)\n  set(LIBSSH2_INCLUDE_DIRS \"\${sshcore_SOURCE_DIR}/include\")" ssh_selection "${ssh_selection}")
+  file(WRITE "${ssh_selector}" "${ssh_selection}")
+endif()
+add_subdirectory("${gitcore_SOURCE_DIR}" "${gitcore_BINARY_DIR}" EXCLUDE_FROM_ALL)
 target_include_directories(libgit2package INTERFACE "$<BUILD_INTERFACE:${gitcore_BINARY_DIR}/include>")
 
 
@@ -95,7 +123,7 @@ endfunction()
 
 # Application state has no window or ImGui dependency, so console tests link it alone.
 add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp src/app/conflict.cpp src/app/hosting.cpp src/platform/hosting.cpp
-  src/platform/git_actions.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
+  src/platform/git_actions.cpp src/platform/git_replay.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
   src/platform/git_snapshot.cpp)
 target_include_directories(app_core PUBLIC src)
 target_link_libraries(app_core PUBLIC libgit2package CURL::libcurl nlohmann_json::nlohmann_json)
@@ -137,6 +165,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STA
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sshcore_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libssh2.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${curl_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/curl.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${json_SOURCE_DIR}/LICENSE.MIT" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/json.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vterm_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libvterm.txt"

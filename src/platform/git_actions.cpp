@@ -161,6 +161,7 @@ void mutate(git_repository* r,const app::Request& q) {
         auto c=revision(r,q.extra.empty()?"HEAD":q.extra);
         check(git_branch_create(ref.out(),r,q.value.c_str(),c,0)); return;
     }
+    case Action::InteractiveRebase: replay(r,q);return;
     case Action::Checkout: switch_to(r,q.value);return;
     case Action::DeleteBranch: check(git_branch_lookup(ref.out(),r,q.value.c_str(),GIT_BRANCH_LOCAL));check(git_branch_delete(ref));return;
     case Action::Tag: {
@@ -177,7 +178,30 @@ void mutate(git_repository* r,const app::Request& q) {
             Ref head,up;
             check(git_repository_head(head.out(),r));
             check(git_branch_upstream(up.out(),head));
-            integrate(r,Action::Pull,git_reference_name(up));
+            git_oid autosaved{};
+            bool saved=false;
+            if(q.auto_stash) {
+                git_status_options opts=GIT_STATUS_OPTIONS_INIT;opts.flags=GIT_STATUS_OPT_INCLUDE_UNTRACKED;
+                Handle<git_status_list,git_status_list_free> list;
+                check(git_status_list_new(list.out(),r,&opts));
+                if(git_status_list_entrycount(list)) {
+                    auto sig=signature(r);
+                    check(git_stash_save(&autosaved,r,sig,"GitSlop: before pull",GIT_STASH_INCLUDE_UNTRACKED));
+                    saved=true;
+                }
+            }
+            try {
+                integrate(r,Action::Pull,git_reference_name(up));
+            } catch(...) {
+                if(saved && git_repository_state(r)==GIT_REPOSITORY_STATE_NONE) {
+                    app::Request pop;pop.action=Action::PopStash;pop.value=oid(&autosaved);stash(r,pop);
+                }
+                throw;
+            }
+            if(saved) {
+                if(conflicted(r))throw std::runtime_error("Resolve the merge, then reapply the saved stash named GitSlop: before pull.");
+                app::Request pop;pop.action=Action::PopStash;pop.value=oid(&autosaved);stash(r,pop);
+            }
         } return;
     }
     case Action::Identity: {

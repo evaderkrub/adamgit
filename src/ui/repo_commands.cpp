@@ -1,4 +1,5 @@
 #include "ui/repo_ui.h"
+#include "platform/repository.h"
 #include "ui/theme.h"
 #include "ui/workspace.h"
 #include "IconsMaterialDesign.h"
@@ -31,6 +32,7 @@ Form form(Action a) {
     case Action::PopStash:return {"Pop stash","Stash object ID"};
     case Action::DropStash:return {"Drop stash","Stash object ID",nullptr,"This removes the selected stash from the stack."};
     case Action::Merge:return {"Merge into current branch","Branch or revision"};
+    case Action::InteractiveRebase:return {"Interactive rebase","Base revision","Replay plan","List each commit oldest first. Use pick, drop, reword, squash or fixup followed by its SHA. Reorder lines to reorder commits."};
     case Action::Rebase:return {"Rebase current branch","New base"};
     case Action::CherryPick:return {"Cherry-pick","Commit"};
     case Action::Revert:return {"Revert commit","Commit"};
@@ -76,6 +78,8 @@ void repo_menus(app::AppState& s) {
     if(ImGui::BeginMenu("Repository",t && !s.busy)) {
         if(ImGui::MenuItem("Refresh","F5"))repo_run(s,Action::Refresh);
         item(s,Action::Identity,t->repo.author,t->repo.email);
+        ImGui::MenuItem("Auto-stash before pull",nullptr,&s.settings.auto_stash);
+        ImGui::MenuItem("Fetch every five minutes",nullptr,&s.settings.auto_fetch);
         ImGui::Separator();
         item(s,Action::Branch,{},rev);item(s,Action::Checkout);item(s,Action::Tag,{},rev);
         item(s,Action::DeleteBranch);item(s,Action::DeleteTag);ImGui::Separator();
@@ -83,7 +87,7 @@ void repo_menus(app::AppState& s) {
         ImGui::EndMenu();
     }
     if(ImGui::BeginMenu("History",t && !s.busy)) {
-        item(s,Action::Merge);item(s,Action::Rebase);item(s,Action::CherryPick,rev);item(s,Action::Revert,rev);
+        item(s,Action::Merge);item(s,Action::Rebase);item(s,Action::InteractiveRebase,t->selected.empty()?"HEAD~1":t->selected);item(s,Action::CherryPick,rev);item(s,Action::Revert,rev);
         item(s,Action::Amend,t->repo.history.empty()?"":t->repo.history.front().subject);
         ImGui::Separator();item(s,Action::ResetSoft,rev);item(s,Action::ResetMixed,rev);item(s,Action::ResetHard,rev);
         ImGui::EndMenu();
@@ -148,7 +152,14 @@ void repo_dialogs(app::AppState& s) {
             ImGui::InputText("##Value",&s.input);
             if(opening(a)) {ImGui::SameLine();if(ImGui::Button("Browse…"))s.browse=true;}
         }
-        if(spec.extra) {ImGui::TextUnformatted(spec.extra);ImGui::SetNextItemWidth(width);ImGui::InputText("##Extra",&s.extra);}
+        if(a==Action::InteractiveRebase && ImGui::Button("Load commits")) {
+            platform::rebase_plan(s.tab()->repo.root,s.input,s.extra,s.error);
+        }
+        if(spec.extra) {
+            ImGui::TextUnformatted(spec.extra);ImGui::SetNextItemWidth(width);
+            if(a==Action::InteractiveRebase)ImGui::InputTextMultiline("##Extra",&s.extra,{width*1.5f,ImGui::GetFontSize()*8});
+            else ImGui::InputText("##Extra",&s.extra);
+        }
         if(network(a) && ImGui::CollapsingHeader("HTTPS credentials")) {
             ImGui::InputText("Username",&s.user);
             ImGui::InputText("Access token",&s.secret,ImGuiInputTextFlags_Password);
@@ -156,7 +167,7 @@ void repo_dialogs(app::AppState& s) {
         ImGui::Spacing();
         const bool valid=(!spec.field || !s.input.empty() || a==Action::Stash) && (!spec.extra || !s.extra.empty());
         ImGui::BeginDisabled(!valid);
-        if(ImGui::Button("Apply") || (valid && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
+        if(ImGui::Button("Apply") || (valid && a!=Action::InteractiveRebase && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
             app::Request q;q.action=a;
             q.root=opening(a)?s.input:s.tab()->repo.root;
             q.value=a==Action::Clone ? s.extra : s.input;q.extra=s.extra;

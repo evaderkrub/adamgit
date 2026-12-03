@@ -87,11 +87,16 @@ void Session::tick(app::AppState& s,SDL_Window* window) {
     if(job.valid() && job.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
         Result result=job.get();
         s.busy=false;
-        if(!result.error.empty()) {s.error=result.error;s.status="Repository operation failed";}
+        if(!result.error.empty()) {
+            if(result.background)app::add_log(s,app::LogEntry::Level::Warning,result.error);
+            else {s.error=result.error;s.status="Repository operation failed";}
+        }
         if(!result.snapshot.root.empty()) {
             auto it=std::find_if(s.tabs.begin(),s.tabs.end(),[&](const auto& t){return t.repo.root==result.snapshot.root;});
+            if(result.background && it==s.tabs.end())return;
             if(it==s.tabs.end()) {s.tabs.emplace_back(); it=s.tabs.end()-1;s.reset_layout_requested=true;}
-            s.active=static_cast<int>(it-s.tabs.begin());
+            if(!result.background)s.active=static_cast<int>(it-s.tabs.begin());
+            auto old_behind=it->repo.behind;
             it->repo=std::move(result.snapshot);
             it->files_loaded=false;
             it->details_key.clear();
@@ -99,18 +104,30 @@ void Session::tick(app::AppState& s,SDL_Window* window) {
                 it->message.clear();
             if(!it->path.empty() && it->selected.empty() && std::none_of(it->repo.changes.begin(),it->repo.changes.end(),
                [&](const auto& c){return c.path==it->path && c.staged==it->staged;})) it->path.clear();
-            if(result.error.empty()) s.status=it->repo.name+"   /   "+it->repo.branch;
-            if(result.applied) app::add_log(s,app::LogEntry::Level::Success,s.status);
+            if(result.error.empty() && (!result.background || &*it==s.tab())) {
+                s.status=it->repo.name+"   /   "+it->repo.branch;
+                if(it->repo.ahead || it->repo.behind)s.status+="    ? "+std::to_string(it->repo.ahead)+"   ? "+std::to_string(it->repo.behind);
+            }
+            if(it->repo.behind>old_behind)app::add_log(s,app::LogEntry::Level::Info,"Incoming commits on "+it->repo.branch);
+            if(result.applied && !result.background) app::add_log(s,app::LogEntry::Level::Success,s.status);
             std::erase(s.recent,it->repo.root);
             s.recent.insert(s.recent.begin(),it->repo.root);
             if(s.recent.size()>12) s.recent.resize(12);
         }
     }
-    if(s.pending && !s.busy) {
-        auto q=std::move(*s.pending);s.pending.reset();s.busy=true;
+    auto* active=s.tab();auto tick=SDL_GetTicks();
+    if(!base.empty() && active && !s.dialog && !s.pending && !job.valid() && tick>=next_refresh) {
+        app::Request q;q.root=active->repo.root;q.depth=active->depth;q.background=true;
+        if(s.settings.auto_fetch && !active->repo.remotes.empty() && tick>=next_fetch) {
+            q.action=app::Action::Fetch;q.value=active->repo.remotes.front().name;next_fetch=tick+300000;
+        }
+        s.pending=std::move(q);
+    }
+    if(s.pending && !job.valid()) {
+        auto q=std::move(*s.pending);s.pending.reset();s.busy=!q.background;q.auto_stash=s.settings.auto_stash;next_refresh=tick+10000;
         s.status="Reading repository…";
         job=std::async(std::launch::async,[q=std::move(q)] {
-            Result result;result.action=q.action;result.root=q.root;
+            Result result;result.background=q.background;result.action=q.action;result.root=q.root;
             result.applied=execute(q,result.snapshot,result.error);
             if(!result.applied && q.action!=app::Action::Refresh && q.action!=app::Action::Init && q.action!=app::Action::Clone) {
                 // Merge and rebase can leave a useful conflict state even on failure.

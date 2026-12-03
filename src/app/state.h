@@ -26,6 +26,7 @@ int scale_percent(float scale);
 struct Settings {
     int theme = 0;
     float ui_scale = 1.0f;
+    bool auto_stash = true, auto_fetch = false;
     bool show_home = true;
     bool show_inspector = true;
     bool show_log = true;

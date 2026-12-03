@@ -12,11 +12,12 @@ class Session {
         app::Snapshot snapshot;
         std::string error, root;
         app::Action action = app::Action::Refresh;
-        bool applied = false;
+        bool applied = false, background = false;
     };
     std::future<Result> job;
     std::future<HostResult> host_job;
     std::string host_root;
+    uint64_t next_refresh=0,next_fetch=0;
     std::map<std::string,std::unique_ptr<Terminal>> terminals;
     std::vector<std::string> saved_recent;
     std::filesystem::path base;
