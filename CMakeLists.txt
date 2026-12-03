@@ -5,6 +5,10 @@ cmake_policy(SET CMP0091 NEW)
 project(adamgit VERSION 0.1.0 LANGUAGES C CXX)
 set(APP_DISPLAY_NAME "adamgit")
 
+# Keep libgit2's cached C90/strict defaults from leaking into SDL and libssh2.
+set(CMAKE_C_STANDARD 11 CACHE STRING "C standard for native dependencies" FORCE)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS ON CACHE BOOL "Native dependencies require POSIX/GNU C extensions" FORCE)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

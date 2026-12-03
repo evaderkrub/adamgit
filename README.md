@@ -33,7 +33,38 @@ Use CMake 3.24 or newer, Ninja, a C++20 compiler, and a native Rust/Cargo toolch
 
 On Windows the script selects the x64 Visual Studio toolchain. It configures the application, builds it and runs CTest. The Release folder is `C:/buildfiles/<project-folder>/release/portable/adamgit/`. Copy the **entire folder** to another Windows x64 machine and run `adamgit.exe`. Git, Node.js, Rust, SDL and a Visual C++ redistributable are unnecessary on the destination. The integrated terminal uses Windows’ pseudoconsole facility.
 
-Linux and macOS have separate host presets. Install the native SDL build prerequisites and OpenSSL development files with static libraries. Use an architecture-matched Rust toolchain.
+On Debian/Ubuntu Linux, install the build and desktop development packages:
+
+```sh
+sudo apt install build-essential cmake ninja-build pkg-config curl libssl-dev \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+  libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev wayland-protocols \
+  libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev libudev-dev
+```
+
+Install a current native Rust toolchain with [rustup](https://rustup.rs/), then build and test:
+
+```sh
+./build.sh
+./build.sh debug
+```
+
+The script finds a standard user-local rustup installation even when Cargo is not on `PATH`. Pass `--skip-tests` to build without running CTest. Launch the Linux Release executable with `~/buildfiles/<project-folder>/release/portable/adamgit/adamgit`. Copy the entire `adamgit` folder when moving the build; the destination needs compatible system runtime and desktop libraries.
+
+On macOS, install the Xcode Command Line Tools (`xcode-select --install`) and the build dependencies with Homebrew:
+
+```sh
+brew install cmake ninja openssl@3 rustup
+export PATH="$(brew --prefix rustup)/bin:$PATH"
+rustup toolchain install 1.95.0 --profile minimal
+rustup default 1.95.0
+./build.sh
+# Use ./build.sh debug for a Debug build.
+```
+
+The shell script configures, builds and runs CTest, and also detects Homebrew's keg-only Rust installation. It builds for the host architecture (Apple Silicon or Intel). Launch the Release executable with `~/buildfiles/<project-folder>/release/portable/adamgit/adamgit`. Keep the entire portable folder together.
+
+Linux and macOS share the Unix presets below. For other distributions, install the native SDL build prerequisites and OpenSSL development files with static libraries. Use an architecture-matched Rust toolchain, and put Cargo and Rust on `PATH` before running CMake manually (for a standard rustup installation, run `. "$HOME/.cargo/env"`).
 
 ```sh
 cmake --preset release-unix
