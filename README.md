@@ -1,6 +1,8 @@
 # adamgit
 
-adamgit is a native desktop Git client. Open a working tree, inspect how branches diverged, review a patch, stage individual lines and commit from one docked workspace. This C++20 port is based on [Rising Edge Systems’ GitSlop](https://github.com/Rising-Edge-Systems/gitslop/tree/7dba1170c70fabb91ec24c294cd757636493c448) and the [native SDL3 and Dear ImGui template](https://github.com/evaderkrub/davecpptemplate).
+adamgit is a native desktop Git client. Open a working tree, inspect how branches diverged, review a patch, stage individual lines and commit from one docked workspace. The workflow was inspired by [GitSlop by Rising Edge Systems](https://github.com/Rising-Edge-Systems/gitslop). The C++20 implementation uses the [SDL3 and Dear ImGui desktop template](https://github.com/evaderkrub/davecpptemplate).
+
+Download a platform build from [GitHub Releases](https://github.com/evaderkrub/adamgit/releases). adamgit is available under the [MIT License](LICENSE). Bundled libraries, fonts and icons retain their own [license notices](assets/NOTICE.md).
 
 ![adamgit showing a repository graph and commit patch](docs/screenshot.png)
 
