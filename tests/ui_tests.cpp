@@ -102,6 +102,18 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         ctx->ItemClick("**/##revision");ctx->Yield(3);
         IM_CHECK(s.tab()->patch.text.find("+First change")!=std::string::npos);
         capture(ctx,"02-repository");
+        ctx->SetRef(ui::kInspectorWindow);ctx->ItemClick("**/notes.txt");ctx->Yield(3);
+        ctx->SetRef(ui::kLogWindow);ctx->ItemClick("Edit file");ctx->Yield(3);
+        IM_CHECK(s.tab()->editor_path=="notes.txt");
+        auto* edit_window=ImGui::FindWindowByName(ui::kLogWindow);
+        ctx->MouseMoveToPos({edit_window->Pos.x+edit_window->Size.x*.55f,edit_window->Pos.y+edit_window->Size.y*.60f});
+        ctx->MouseClick(0);ctx->KeyPress(ImGuiMod_Ctrl|ImGuiKey_End);ctx->KeyChars("Second change");
+        ctx->Yield(3);IM_CHECK(s.tab()->editor_text.find("Second change")!=std::string::npos);
+        ctx->ItemClick("Save");idle();
+        IM_CHECK(s.error.empty());IM_CHECK(s.tab()->repo.changes.size()==1);
+        std::ifstream edited(root/"notes.txt");std::string contents((std::istreambuf_iterator<char>(edited)),{});
+        IM_CHECK(contents.find("Second change")!=std::string::npos);
+        ctx->ItemClick("Close editor");
         ctx->KeyPress(ImGuiMod_Ctrl|ImGuiKey_GraveAccent);ctx->Yield(5);
         IM_CHECK(s.tab()->terminal_open && s.tab()->terminal_running);
         for(int i=0;i<400 && s.tab()->terminal_output.find('>')==std::string::npos;++i){SDL_Delay(10);ctx->Yield();}

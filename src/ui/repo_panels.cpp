@@ -1,4 +1,5 @@
 #include "ui/repo_ui.h"
+#include "ui/code_text.h"
 #include "app/conflict.h"
 #include "ui/theme.h"
 #include "ui/workspace.h"
@@ -7,8 +8,10 @@
 #include "IconsMaterialDesign.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
+#include "TextEditor.h"
 #include <algorithm>
 #include <cctype>
+#include <map>
 
 namespace tpl::ui {
 using app::Action;
@@ -129,8 +132,11 @@ void history(app::AppState& s,app::Tab& t) {
         ImGui::InputText("Author",&t.author_filter);
         ImGui::InputTextWithHint("Since","YYYY-MM-DD",&t.date_from);
         ImGui::InputTextWithHint("Until","YYYY-MM-DD",&t.date_to);
+        ImGui::InputTextWithHint("Path","File, folder or glob",&t.path_filter);
+        if(ImGui::Button("Apply path filter")) {t.history_path=t.path_filter;repo_run(s,Action::Refresh);ImGui::CloseCurrentPopup();}
         ImGui::EndPopup();
     }
+    if(!t.history_path.empty())tint(palette().link,t.history_path);
     if(ImGui::Selectable(ICON_MD_EDIT "  Working tree###Working tree",t.selected.empty()))repo_select(t,{});
     std::vector<int> visible;
     for(int i=0;i<static_cast<int>(t.repo.history.size());++i) {
@@ -186,6 +192,7 @@ void working(app::AppState& s,app::Tab& t) {
         if(ImGui::Button("Continue"))repo_run(s,Action::Continue,t.message);
         ImGui::SameLine();if(ImGui::Button("Abort…"))repo_dialog(s,Action::Abort);
     }
+    ImGui::Checkbox("Group by folder",&t.tree_view);
     for(bool staged:{false,true}) {
         int count=static_cast<int>(std::count_if(t.repo.changes.begin(),t.repo.changes.end(),[&](auto& c){return c.staged==staged;}));
         ImGui::Spacing();title(std::string(staged?"Staged":"Unstaged")+"  "+std::to_string(count),1.0f);
@@ -193,16 +200,18 @@ void working(app::AppState& s,app::Tab& t) {
             ImGui::SameLine();if(ImGui::SmallButton(staged?"Unstage all":"Stage all")) repo_run(s,staged?Action::UnstageAll:Action::StageAll);
         }
         ImGui::Separator();
-        for(const auto& c:t.repo.changes) {
-            if(c.staged!=staged)continue;
+        std::vector<const app::Change*> files;
+        for(const auto& c:t.repo.changes)if(c.staged==staged)files.push_back(&c);
+        auto row=[&](const app::Change& c,const std::string& name) {
             ImGui::PushID(staged);ImGui::PushID(c.path.c_str());
             if(ImGui::SmallButton(staged?"−###Unstage":"+###Stage"))repo_run(s,staged?Action::Unstage:Action::Stage,c.path);
             ImGui::SameLine();tint(c.status=='D'?palette().danger:c.status=='U'?palette().warning:palette().success,std::string(1,c.status));
             ImGui::SameLine();
-            if(ImGui::Selectable(c.path.c_str(),t.selected.empty()&&t.staged==staged&&t.path==c.path)) {
+            if(ImGui::Selectable(name.c_str(),t.selected.empty()&&t.staged==staged&&t.path==c.path)) {
                 repo_select(t,{},c.path,staged);
                 if(c.status=='U')platform::edit_file(t,c.path,s.error);
             }
+            ImGui::SetItemTooltip("%s   +%zu  ?%zu",c.path.c_str(),c.added,c.removed);
             if(ImGui::BeginPopupContextItem()) {
                 if(ImGui::MenuItem("Edit working file")) platform::edit_file(t,c.path,s.error);
                 if(c.status=='U') {
@@ -212,7 +221,19 @@ void working(app::AppState& s,app::Tab& t) {
                 ImGui::EndPopup();
             }
             ImGui::PopID();ImGui::PopID();
-        }
+        };
+        auto group=[&](auto&& self,const std::vector<const app::Change*>& paths,size_t start)->void {
+            std::map<std::string,std::vector<const app::Change*>> directories;
+            for(auto* c:paths) {
+                auto slash=c->path.find('/',start);
+                if(!t.tree_view || slash==std::string::npos)row(*c,c->path.substr(start));
+                else directories[c->path.substr(start,slash-start)].push_back(c);
+            }
+            for(auto& [name,children]:directories)if(ImGui::TreeNodeEx(name.c_str(),ImGuiTreeNodeFlags_DefaultOpen)) {
+                self(self,children,start+name.size()+1);ImGui::TreePop();
+            }
+        };
+        ImGui::PushID(staged?"Index tree":"Work tree");group(group,files,0);ImGui::PopID();
         if(!count)tint(palette().textFaint,staged?"Nothing staged":"Working tree clean");
     }
     ImGui::Spacing();ImGui::Separator();ImGui::Spacing();
@@ -276,7 +297,31 @@ void editor(app::AppState& s,app::Tab& t) {
             }
         }
     }
-    ImGui::PushFont(fonts().mono,0);ImGui::InputTextMultiline("##Editor",&t.editor_text,{-1,-1},ImGuiInputTextFlags_AllowTabInput);ImGui::PopFont();
+    static TextEditor widget;
+    static std::string document,observed;
+    static int editor_theme=-1;
+    const auto id=t.repo.root+t.editor_path;
+    if(document!=id || observed!=t.editor_text) {
+        widget.SetText(t.editor_text);
+        auto pos=t.editor_path.rfind('.');
+        widget.SetLanguage(pos==std::string::npos?nullptr:TextEditor::LookupLanguageByExtension(t.editor_path.substr(pos)));
+        observed=t.editor_text;document=id;
+    }
+    if(editor_theme!=current_theme()) {
+        editor_theme=current_theme();
+        widget.SetPalette(theme_at(editor_theme).dark?TextEditor::GetDarkPalette():TextEditor::GetLightPalette());
+    }
+    ImGui::PushFont(fonts().mono,0);
+    if(widget.Render("##Editor")) {
+        auto edited=widget.GetText();
+        if(t.editor_saved.find("\r\n")!=std::string::npos && edited.find("\r\n")==std::string::npos) {
+            std::string crlf;
+            for(char ch:edited){if(ch=='\n')crlf+='\r';crlf+=ch;}
+            edited=std::move(crlf);
+        }
+        observed=t.editor_text=std::move(edited);
+    }
+    ImGui::PopFont();
 }
 void draw_terminal(app::Tab& t) {
     ImGui::SetNextWindowSize({em(46),em(21)},ImGuiCond_FirstUseEver);
@@ -365,7 +410,11 @@ void draw_patch(app::AppState& s,app::Tab& t) {
                  {std::max(ImGui::GetContentRegionAvail().x,ImGui::CalcTextSize(label.c_str()).x),ImGui::GetTextLineHeight()})) {
                 t.selected_hunk=r.hunk;t.selected_line=(k=='+'|| k=='-')?r.line:-1;
             }
-            ImGui::GetWindowDrawList()->AddText(p,color,label.c_str());
+            if(k=='+' || k=='-' || k==' ') {
+                if(k!=' ')ImGui::GetWindowDrawList()->AddRectFilled(p,{ImGui::GetWindowPos().x+ImGui::GetWindowWidth(),p.y+ImGui::GetTextLineHeight()},k=='+'?palette().successFill:palette().dangerFill);
+                ImGui::GetWindowDrawList()->AddText(p,color,label.c_str(),label.c_str()+1);
+                p.x+=ImGui::CalcTextSize("  ").x;draw_code_line(p,r.text,palette().text);
+            } else ImGui::GetWindowDrawList()->AddText(p,color,label.c_str());
             ImGui::PopStyleColor();ImGui::PopID();
         }
     }

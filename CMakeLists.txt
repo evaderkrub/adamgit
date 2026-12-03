@@ -29,7 +29,8 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 # upstream change break a build nobody touched.
 FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/archive/7f3ae3d57459e59943a4ecfefc8f6277ec6bf540.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/9acdfbf46810c0c74ab281ce04122c4149ae8bd1.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_MakeAvailable(SDL3 imgui)
+FetchContent_Declare(textedit URL https://github.com/goossens/ImGuiColorTextEdit/archive/e110457ce10761b4568189765cbe7fb0dc39c47b.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(SDL3 imgui textedit)
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(BUILD_CLI OFF CACHE BOOL "" FORCE)
 set(STATIC_CRT ON CACHE BOOL "" FORCE)
@@ -131,7 +132,7 @@ target_include_directories(app_core PUBLIC src)
 target_link_libraries(app_core PUBLIC openpgp libgit2package CURL::libcurl nlohmann_json::nlohmann_json)
 app_warnings(app_core)
 
-set(IMGUI_SOURCES ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
+set(IMGUI_SOURCES ${textedit_SOURCE_DIR}/TextEditor.cpp ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
   ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp
   ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
@@ -139,12 +140,12 @@ set(IMGUI_SOURCES ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.c
 # UI test binary, so the shipped executable carries no test code.
 function(make_imgui target)
   add_library(${target} STATIC ${IMGUI_SOURCES})
-  target_include_directories(${target} PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
+  target_include_directories(${target} PUBLIC ${textedit_SOURCE_DIR} ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
   target_link_libraries(${target} PUBLIC SDL3::SDL3-static)
 endfunction()
 make_imgui(app_imgui)
 
-set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/platform/session.cpp src/platform/terminal.cpp src/ui/workspace.cpp src/ui/repo_commands.cpp src/ui/repo_panels.cpp src/ui/hosting.cpp src/ui/theme.cpp)
+set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/platform/session.cpp src/platform/terminal.cpp src/ui/workspace.cpp src/ui/repo_commands.cpp src/ui/repo_panels.cpp src/ui/code_text.cpp src/ui/hosting.cpp src/ui/theme.cpp)
 if(WIN32)
   list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
   set(HOST_LIBRARIES dwmapi terminal_screen)
@@ -169,6 +170,7 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
   COMMAND ${CMAKE_COMMAND} "-DCARGO=${CARGO}" "-DMANIFEST=${pgp_manifest}" "-DDEST=$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/openpgp" -P "${CMAKE_SOURCE_DIR}/cmake/StageCryptoLicenses.cmake"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sshcore_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libssh2.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${textedit_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/texteditor.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${curl_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/curl.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${json_SOURCE_DIR}/LICENSE.MIT" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/json.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vterm_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libvterm.txt"
