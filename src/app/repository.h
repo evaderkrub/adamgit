@@ -1,0 +1,56 @@
+#pragma once
+#include <string>
+#include <vector>
+
+namespace tpl::app {
+struct Change {
+    std::string path;
+    std::string previous;
+    char status = 'M';
+    bool staged = false;
+};
+struct Revision {
+    std::string id, subject, author, date;
+    std::vector<std::string> parents, labels;
+    int lane = 0;
+    // Each pair connects a lane above this commit to a lane below it.
+    std::vector<std::pair<int,int>> edges;
+};
+struct Reference { std::string name, id; };
+struct Snapshot {
+    std::string root, name, branch, head, operation, author, email;
+    std::vector<Change> changes;
+    std::vector<Revision> history;
+    std::vector<Reference> branches, tags, remotes, stashes, submodules, worktrees;
+};
+enum class Action {
+    Refresh, Init, Clone, Stage, Unstage, StageAll, UnstageAll, Commit, Amend,
+    Branch, Checkout, DeleteBranch, Tag, DeleteTag, AddRemote, DeleteRemote,
+    Fetch, Push, Pull, Stash, ApplyStash, PopStash, DropStash,
+    Merge, CherryPick, Revert, Rebase, Continue, Abort,
+    ResetSoft, ResetMixed, ResetHard, Identity, ResolveOurs, ResolveTheirs
+};
+struct Request {
+    Action action = Action::Refresh;
+    std::string root, value, extra, username, token;
+    int depth = 300;
+};
+struct Patch {
+    std::string title, message, text;
+    std::vector<std::string> files;
+};
+struct Tab {
+    Snapshot repo;
+    int depth = 300;
+    std::string filter, author_filter, date_from, date_to, path_filter;
+    std::string selected, compare, path, message, details_key;
+    bool staged = false, split = false;
+    Patch patch;
+    std::vector<std::string> files;
+    std::string file_filter, editor_path, editor_text, editor_saved, blame_text;
+    int selected_hunk = -1, selected_line = -1;
+    bool files_loaded = false;
+};
+void assign_lanes(std::vector<Revision>& history);
+}
+

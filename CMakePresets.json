@@ -1,28 +1,99 @@
 {
   "version": 5,
-  "cmakeMinimumRequired": { "major": 3, "minor": 24, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "release",
       "displayName": "Release (Ninja, MSVC)",
       "generator": "Ninja",
       "binaryDir": "C:/buildfiles/${sourceDirName}/release",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "BUILD_TESTING": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTING": "ON"
+      }
     },
     {
       "name": "debug",
       "displayName": "Debug (Ninja, MSVC)",
       "inherits": "release",
       "binaryDir": "C:/buildfiles/${sourceDirName}/debug",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release-unix",
+      "inherits": "release",
+      "displayName": "Release (Linux / macOS)",
+      "binaryDir": "$env{HOME}/buildfiles/${sourceDirName}/release",
+      "condition": {
+        "type": "notEquals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "debug-unix",
+      "inherits": "debug",
+      "displayName": "Debug (Linux / macOS)",
+      "binaryDir": "$env{HOME}/buildfiles/${sourceDirName}/debug",
+      "condition": {
+        "type": "notEquals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "release", "configurePreset": "release" },
-    { "name": "debug", "configurePreset": "debug" }
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release-unix",
+      "configurePreset": "release-unix"
+    },
+    {
+      "name": "debug-unix",
+      "configurePreset": "debug-unix"
+    }
   ],
   "testPresets": [
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } }
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "release-unix",
+      "configurePreset": "release-unix",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug-unix",
+      "configurePreset": "debug-unix",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

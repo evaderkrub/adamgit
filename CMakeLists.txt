@@ -30,6 +30,18 @@ set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/archive/7f3ae3d57459e59943a4ecfefc8f6277ec6bf540.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/9acdfbf46810c0c74ab281ce04122c4149ae8bd1.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(SDL3 imgui)
+set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(STATIC_CRT ON CACHE BOOL "" FORCE)
+set(USE_BUNDLED_ZLIB ON CACHE BOOL "" FORCE)
+set(REGEX_BACKEND builtin CACHE STRING "" FORCE)
+if(UNIX AND NOT APPLE)
+  set(OPENSSL_USE_STATIC_LIBS TRUE)
+endif()
+FetchContent_Declare(gitcore URL https://github.com/libgit2/libgit2/archive/f7164261c9bc0a7e0ebf767c584e5192810a8b24.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(gitcore)
+target_include_directories(libgit2package INTERFACE "$<BUILD_INTERFACE:${gitcore_BINARY_DIR}/include>")
+
 
 # One generated header carries the names to C++ and the resource compiler alike.
 configure_file(src/app_info.h.in "${CMAKE_BINARY_DIR}/generated/app_info.h" @ONLY)
@@ -45,8 +57,11 @@ function(app_warnings target)
 endfunction()
 
 # Application state has no window or ImGui dependency, so console tests link it alone.
-add_library(app_core STATIC src/app/state.cpp)
+add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp
+  src/platform/git_actions.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
+  src/platform/git_snapshot.cpp)
 target_include_directories(app_core PUBLIC src)
+target_link_libraries(app_core PUBLIC libgit2package)
 app_warnings(app_core)
 
 set(IMGUI_SOURCES ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -66,12 +81,13 @@ set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/ui/workspace.cpp s
 if(WIN32)
   list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
   set(HOST_LIBRARIES dwmapi)
+  set(APP_RESOURCE src/platform/app.rc)
 else()
-  message(FATAL_ERROR "Only the Windows host is implemented (src/platform/host_windows.cpp).")
+  list(APPEND DESKTOP_SOURCES src/platform/host_sdl.cpp)
 endif()
 
 set(STAGE_DIR "${CMAKE_BINARY_DIR}/portable/${PROJECT_NAME}")
-add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} src/platform/app.rc)
+add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} ${APP_RESOURCE})
 target_link_libraries(${PROJECT_NAME} PRIVATE app_core app_imgui ${HOST_LIBRARIES})
 target_include_directories(${PROJECT_NAME} PRIVATE assets/icons)
 app_warnings(${PROJECT_NAME})
@@ -80,6 +96,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STA
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${gitcore_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libgit2.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/README.md")
 
 if(BUILD_TESTING)
