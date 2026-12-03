@@ -1,4 +1,5 @@
 #include "platform/git_internal.h"
+#include "app_info.h"
 #include <git2/sys/errors.h>
 #include <filesystem>
 #include <fstream>
@@ -404,7 +405,7 @@ void mutate(git_repository *r, const app::Request &q) {
                 check(git_status_list_new(list.out(), r, &opts));
                 if (git_status_list_entrycount(list)) {
                     auto sig = signature(r);
-                    check(git_stash_save(&autosaved, r, sig, "GitSlop: before pull", GIT_STASH_INCLUDE_UNTRACKED));
+                    check(git_stash_save(&autosaved, r, sig, APP_DISPLAY_NAME ": before pull", GIT_STASH_INCLUDE_UNTRACKED));
                     saved = true;
                 }
             }
@@ -422,7 +423,7 @@ void mutate(git_repository *r, const app::Request &q) {
             if (saved) {
                 if (conflicted(r))
                     throw std::runtime_error(
-                        "Resolve the merge, then reapply the saved stash named GitSlop: before pull.");
+                        "Resolve the merge, then reapply the saved stash named " APP_DISPLAY_NAME ": before pull.");
                 app::Request pop;
                 pop.action = Action::PopStash;
                 pop.value = oid(&autosaved);

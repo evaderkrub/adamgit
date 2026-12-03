@@ -2,7 +2,7 @@
 #include <fstream>
 #include <array>
 namespace tpl::platform::git {
-extern "C" bool gitslop_pgp_sign(const unsigned char *, size_t, const char *, const unsigned char *, size_t,
+extern "C" bool adamgit_pgp_sign(const unsigned char *, size_t, const char *, const unsigned char *, size_t,
                                  unsigned char *, size_t);
 Signing::Signing(git_repository *repo, const app::Request &q) : r(repo), request(q) {
     using app::Action;
@@ -40,7 +40,7 @@ void Signing::create(git_oid &id, const git_signature *author, const git_signatu
     Buffer content;
     check(git_commit_create_buffer(&content.value, r, author, committer, nullptr, message, tree, count, parents));
     std::array<unsigned char, 65536> output{};
-    bool ok = gitslop_pgp_sign(key.data(), key.size(), request.passphrase.c_str(),
+    bool ok = adamgit_pgp_sign(key.data(), key.size(), request.passphrase.c_str(),
                                reinterpret_cast<unsigned char *>(content.value.ptr), content.value.size,
                                output.data(), output.size());
     volatile unsigned char *wipe = key.data();

@@ -1,4 +1,5 @@
 #include "ui/repo_ui.h"
+#include "app_info.h"
 #include "ui/code_text.h"
 #include "app/conflict.h"
 #include "ui/theme.h"
@@ -63,7 +64,7 @@ void welcome(app::AppState &s, ImTextureID icon) {
     ImGui::PushFont(fonts().bold, ImGui::GetStyle().FontSizeBase * 2.6f);
     ImGui::Image(icon, ImVec2(em(1), em(1)));
     ImGui::SameLine();
-    ImGui::TextUnformatted("GitSlop");
+    ImGui::TextUnformatted(APP_DISPLAY_NAME);
     ImGui::PopFont();
     ImGui::Spacing();
     title("Open a repository", 1.45f);

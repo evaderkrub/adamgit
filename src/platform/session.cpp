@@ -1,4 +1,5 @@
 #include "platform/session.h"
+#include "app_info.h"
 #include "platform/git_internal.h"
 #include "platform/platform.h"
 #include <SDL3/SDL.h>
@@ -323,7 +324,7 @@ bool save_file(app::Tab &t, std::string &error) {
             throw std::runtime_error("The file changed on disk. Copy your edit before reloading.");
         // Keep the original file permissions when replacing the working copy.
         auto temporary = p;
-        temporary += ".gitslop-" + std::to_string(SDL_GetPerformanceCounter()) + ".tmp";
+        temporary += "." APP_NAME "-" + std::to_string(SDL_GetPerformanceCounter()) + ".tmp";
         if (!write_file(temporary, t.editor_text, error))
             return false;
         std::filesystem::permissions(temporary, std::filesystem::status(p).permissions());

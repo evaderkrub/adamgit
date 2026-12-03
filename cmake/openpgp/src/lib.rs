@@ -45,7 +45,7 @@ fn signature(key: &[u8], password: &str, message: &[u8]) -> Result<String, Strin
 
 /// All pointers and lengths refer to caller-owned, valid buffers for this call.
 #[no_mangle]
-pub unsafe extern "C" fn gitslop_pgp_sign(
+pub unsafe extern "C" fn adamgit_pgp_sign(
     key: *const u8,
     key_len: usize,
     pass: *const c_char,
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn gitslop_pgp_sign(
 
 /// Seals or opens the portable account file. Salt and nonce are generated per write.
 #[no_mangle]
-pub unsafe extern "C" fn gitslop_vault(
+pub unsafe extern "C" fn adamgit_vault(
     seal: bool,
     pass: *const c_char,
     data: *const u8,

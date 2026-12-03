@@ -1,4 +1,5 @@
 #include "platform/hosting.h"
+#include "app_info.h"
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 #include <algorithm>
@@ -46,7 +47,7 @@ Json http(const std::string &url, const std::string &token = {}, const std::stri
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "https");
     curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers.get());
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "GitSlop-native/0.1");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, APP_NAME "-native/" APP_VERSION);
     curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
@@ -208,7 +209,7 @@ HostResult host_request(app::Hosting state, app::HostAccount account) {
     }
     return r;
 }
-extern "C" size_t gitslop_vault(bool, const char *, const unsigned char *, size_t, unsigned char *, size_t);
+extern "C" size_t adamgit_vault(bool, const char *, const unsigned char *, size_t, unsigned char *, size_t);
 bool account_vault(bool save, const std::string &password, std::vector<app::HostAccount> &accounts,
                    std::string &bytes, std::string &error) {
     try {
@@ -227,7 +228,7 @@ bool account_vault(bool save, const std::string &password, std::vector<app::Host
         if (input.size() > 1024 * 1024)
             throw std::runtime_error("Account vault exceeds 1 MiB.");
         std::string output(input.size() + 64, '\0');
-        auto n = gitslop_vault(save, password.c_str(), reinterpret_cast<const unsigned char *>(input.data()),
+        auto n = adamgit_vault(save, password.c_str(), reinterpret_cast<const unsigned char *>(input.data()),
                                input.size(), reinterpret_cast<unsigned char *>(output.data()), output.size());
         if (!n)
             throw std::runtime_error("Could not unlock the account vault. Check the password and vault file.");

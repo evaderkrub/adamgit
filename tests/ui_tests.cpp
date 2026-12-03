@@ -75,7 +75,7 @@ void register_app_tests(ImGuiTestEngine *engine, app::AppState &shared) {
     add("open_stage_commit_and_review", [](ImGuiTestContext *ctx) {
         reset(ctx);
         auto root = std::filesystem::temp_directory_path() /
-                    ("gitslop-ui-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+                    ("adamgit-ui-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         struct Cleanup {
             std::filesystem::path p;
             ~Cleanup() {
@@ -179,12 +179,12 @@ void register_app_tests(ImGuiTestEngine *engine, app::AppState &shared) {
         ctx->Yield(3);
     });
 
-    if (const char *source = std::getenv("GITSLOP_SCREENSHOT_REPO"); source && *source)
+    if (const char *source = std::getenv("ADAMGIT_SCREENSHOT_REPO"); source && *source)
         add("review_existing_repository", [](ImGuiTestContext *ctx) {
             reset(ctx);
             auto &s = state(ctx);
             app::Request q;
-            q.root = std::getenv("GITSLOP_SCREENSHOT_REPO");
+            q.root = std::getenv("ADAMGIT_SCREENSHOT_REPO");
             s.pending = q;
             for (int i = 0; i < 1500 && (s.pending || s.busy); ++i) {
                 SDL_Delay(2);

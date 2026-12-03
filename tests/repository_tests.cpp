@@ -20,7 +20,7 @@ void require(bool result, const std::string &what) {
 struct Temp {
     fs::path root =
         fs::temp_directory_path() /
-        ("gitslop-check-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ("adamgit-check-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     Temp() { fs::create_directories(root); }
     ~Temp() {
         std::error_code ec;

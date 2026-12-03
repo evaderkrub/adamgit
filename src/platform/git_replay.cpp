@@ -1,4 +1,5 @@
 #include "platform/git_internal.h"
+#include "app_info.h"
 #include <algorithm>
 #include <set>
 #include <sstream>
@@ -91,7 +92,7 @@ void replay(git_repository *r, const app::Request &q, const Signing &signing) {
     if (str(git_reference_name(current)) != branch ||
         !git_oid_equal(git_reference_target(current), git_commit_id(old)))
         throw std::runtime_error("HEAD changed while preparing this plan.");
-    check(git_transaction_set_target(tx, branch.c_str(), &tip, sig, "GitSlop interactive rebase"));
+    check(git_transaction_set_target(tx, branch.c_str(), &tip, sig, APP_DISPLAY_NAME " interactive rebase"));
     auto target = revision(r, oid(&tip));
     git_checkout_options checkout = GIT_CHECKOUT_OPTIONS_INIT;
     checkout.checkout_strategy = GIT_CHECKOUT_SAFE;

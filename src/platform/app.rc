@@ -12,6 +12,9 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
    VALUE "FileDescription", APP_DISPLAY_NAME
+   VALUE "FileVersion", APP_VERSION
+   VALUE "InternalName", APP_NAME
+   VALUE "OriginalFilename", APP_NAME ".exe"
    VALUE "ProductName", APP_DISPLAY_NAME
    VALUE "ProductVersion", APP_VERSION
   END

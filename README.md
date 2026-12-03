@@ -1,8 +1,8 @@
-# GitSlop
+# adamgit
 
-GitSlop is a native desktop Git client. Open a working tree, inspect how branches diverged, review a patch, stage individual lines and commit from one docked workspace. This C++20 port is based on [Rising Edge Systems’ GitSlop](https://github.com/Rising-Edge-Systems/gitslop/tree/7dba1170c70fabb91ec24c294cd757636493c448) and the [native SDL3 and Dear ImGui template](https://github.com/evaderkrub/davecpptemplate).
+adamgit is a native desktop Git client. Open a working tree, inspect how branches diverged, review a patch, stage individual lines and commit from one docked workspace. This C++20 port is based on [Rising Edge Systems’ GitSlop](https://github.com/Rising-Edge-Systems/gitslop/tree/7dba1170c70fabb91ec24c294cd757636493c448) and the [native SDL3 and Dear ImGui template](https://github.com/evaderkrub/davecpptemplate).
 
-![GitSlop showing a repository graph and commit patch](docs/screenshot.png)
+![adamgit showing a repository graph and commit patch](docs/screenshot.png)
 
 ## Using the client
 
@@ -13,7 +13,7 @@ GitSlop is a native desktop Git client. Open a working tree, inspect how branche
 - **Manage branches and remotes** through Repository and the toolbar. Create and switch branches, manage tags, set tracking, fetch, pull and push. Local, HTTPS and SSH remotes use the linked Git library. SSH uses an existing agent and trusted host keys.
 - **Integrate changes** through History. Merge, rebase, cherry-pick, revert, amend and reset operate on the active repository. Interactive rebase can reorder, reword, squash, fix up or drop a linear series. A conflicting interactive plan leaves the original branch tip in place. The file editor supports per-region conflict resolution. Ordinary rebases can stop, continue and abort.
 - **Work with multiple checkouts** through Repository → Worktrees and Submodules. The sidebar opens registered worktrees and initialized submodules as repository tabs. Stashes can be applied, popped or dropped from the sidebar.
-- **Sign commits** through Repository → Commit signing. Select an exported binary or ASCII-armored OpenPGP secret key and enter its passphrase for the session. GitSlop signs inside the executable and honors the repository’s `commit.gpgsign` setting. The app keeps signing credentials in memory.
+- **Sign commits** through Repository → Commit signing. Select an exported binary or ASCII-armored OpenPGP secret key and enter its passphrase for the session. adamgit signs inside the executable and honors the repository’s `commit.gpgsign` setting. The app keeps signing credentials in memory.
 - **Use GitHub or GitLab** through Issues & reviews. Choose a remote, load issues or pull/merge requests, read details and create new entries. Public repositories support anonymous reads. The Account section accepts access tokens or device-flow OAuth. Self-hosted services need the corresponding API selection and a registered, device-flow-enabled client ID. Optional encrypted account storage uses a vault password.
 - **Open a terminal** with the Terminal toolbar button or Ctrl+`. The shell starts in the active working tree. Commands available inside it depend on that machine’s shell environment.
 - **Adjust the workspace** through View. Panels dock and resize. Five themes and 70–200% interface scaling are available. Ctrl+=, Ctrl+− and Ctrl+0 adjust zoom. F1 opens the modal About box.
@@ -29,7 +29,7 @@ Use CMake 3.24 or newer, Ninja, a C++20 compiler, and a native Rust/Cargo toolch
 ./build.ps1 debug
 ```
 
-On Windows the script selects the x64 Visual Studio toolchain. It configures the application, builds it and runs CTest. The Release folder is `C:/buildfiles/<project-folder>/release/portable/gitslop/`. Copy the **entire folder** to another Windows x64 machine and run `gitslop.exe`. Git, Node.js, Rust, SDL and a Visual C++ redistributable are unnecessary on the destination. The integrated terminal uses Windows’ pseudoconsole facility.
+On Windows the script selects the x64 Visual Studio toolchain. It configures the application, builds it and runs CTest. The Release folder is `C:/buildfiles/<project-folder>/release/portable/adamgit/`. Copy the **entire folder** to another Windows x64 machine and run `adamgit.exe`. Git, Node.js, Rust, SDL and a Visual C++ redistributable are unnecessary on the destination. The integrated terminal uses Windows’ pseudoconsole facility.
 
 Linux and macOS have separate host presets. Install the native SDL build prerequisites and OpenSSL development files with static libraries. Use an architecture-matched Rust toolchain.
 
@@ -39,9 +39,11 @@ cmake --build --preset release-unix
 ctest --preset release-unix
 ```
 
-These presets stage `gitslop` under `~/buildfiles/<project-folder>/release/portable/gitslop/`. Windows, Linux and macOS each require their own build.
+These presets stage `adamgit` under `~/buildfiles/<project-folder>/release/portable/adamgit/`. Windows, Linux and macOS each require their own build.
 
 The executable locates fonts, settings, docking layout, recent repositories and the optional account vault relative to its own folder. Use a writable location to retain preferences. Repository operations always target the selected working tree.
+
+When upgrading an existing GitSlop portable installation, copy any `settings.ini`, `layout.ini`, `recent.txt` and `accounts.vault` files from the old folder into the new `adamgit` folder before first launch.
 
 ## Tests
 
