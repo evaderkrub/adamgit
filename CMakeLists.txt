@@ -77,7 +77,7 @@ function(make_imgui target)
 endfunction()
 make_imgui(app_imgui)
 
-set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/ui/workspace.cpp src/ui/theme.cpp)
+set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/platform/session.cpp src/ui/workspace.cpp src/ui/repo_commands.cpp src/ui/repo_panels.cpp src/ui/theme.cpp)
 if(WIN32)
   list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
   set(HOST_LIBRARIES dwmapi)

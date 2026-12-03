@@ -1,6 +1,9 @@
 // End-to-end tests: the real application, driven through its widgets by the
 // Dear ImGui test engine.
 #include "app/state.h"
+#include "platform/repository.h"
+#include <fstream>
+#include <chrono>
 #include "ui/theme.h"
 #include "ui/workspace.h"
 #include "imgui.h"
@@ -51,7 +54,7 @@ static void reset(ImGuiTestContext* ctx) {
     ctx->PopupCloseAll();
     s.settings = app::Settings{};
     s.error.clear();
-    s.clicks = 0;
+    s.tabs.clear();s.active=-1;s.dialog.reset();s.pending.reset();
     s.quit_requested = false;
     s.reset_layout_requested = true;
     ctx->Yield(3);
@@ -64,30 +67,41 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         test->TestFunc = fn;
     };
 
-    add("workspace_opens_with_all_panels", [](ImGuiTestContext* ctx) {
+    add("open_stage_commit_and_review", [](ImGuiTestContext* ctx) {
         reset(ctx);
-        IM_CHECK(visible(ui::kHomeWindow));
-        IM_CHECK(visible(ui::kInspectorWindow));
-        IM_CHECK(visible(ui::kLogWindow));
-        const ui::Fonts& f = ui::fonts();
-        IM_CHECK(f.regular && f.bold && f.italic && f.mono);
-        // The three panels share one dockspace rather than floating.
-        IM_CHECK(ImGui::FindWindowByName(ui::kHomeWindow)->DockNode != nullptr);
-        IM_CHECK(ImGui::FindWindowByName(ui::kLogWindow)->DockNode != nullptr);
-        capture(ctx, "01-workspace");
-    });
-
-    add("button_updates_state_and_log", [](ImGuiTestContext* ctx) {
-        reset(ctx);
-        app::AppState& s = state(ctx);
-        const size_t before = s.log.size();
+        auto root=std::filesystem::temp_directory_path()/("gitslop-ui-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        struct Cleanup { std::filesystem::path p; ~Cleanup(){std::error_code ec;std::filesystem::remove_all(p,ec);} } cleanup{root};
+        std::string err;
+        app::Snapshot snapshot;
+        app::Request q;q.root=root.string();q.action=app::Action::Init;
+        IM_CHECK(platform::execute(q,snapshot,err));
+        q.action=app::Action::Identity;q.value="UI Tester";q.extra="ui@example.test";
+        IM_CHECK(platform::execute(q,snapshot,err));
+        std::ofstream(root/"notes.txt")<<"First change\n";
+        auto& s=state(ctx);
+        const auto idle=[&](){for(int i=0;i<800 && (s.busy || s.pending);++i)ctx->Yield();ctx->Yield(3);};
         ctx->SetRef(ui::kHomeWindow);
-        ctx->ItemClick("**/###Say hello");
-        ctx->ItemClick("**/###Say hello");
-        IM_CHECK_EQ(s.clicks, 2);
-        IM_CHECK_EQ(s.log.size(), before + 2);
-        IM_CHECK(s.log.back().text == "Hello #2");
-        IM_CHECK(s.status == "Said hello 2 times");
+        capture(ctx,"01-welcome");
+        ctx->ItemClick("###Open repository");
+        ctx->SetRef("###Repository action");
+        ctx->ItemClick("##Value");
+        ctx->KeyChars(root.string().c_str());
+        ctx->ItemClick("Apply");idle();
+        IM_CHECK(s.error.empty());IM_CHECK(s.tab()!=nullptr);
+        IM_CHECK(visible(ui::kHomeWindow) && visible(ui::kInspectorWindow) && visible(ui::kLogWindow));
+        IM_CHECK(ImGui::FindWindowByName(ui::kHomeWindow)->DockNode != nullptr);
+        ctx->SetRef(ui::kInspectorWindow);
+        ctx->ItemClick("**/Stage all");idle();
+        IM_CHECK(s.tab()->repo.changes.size()==1 && s.tab()->repo.changes[0].staged);
+        ctx->ItemClick("**/##Message");ctx->KeyChars("First native commit");
+        ctx->ItemClick("**/Commit staged changes");idle();
+        IM_CHECK(s.error.empty());
+        IM_CHECK(s.tab()->repo.changes.empty());
+        IM_CHECK(s.tab()->repo.history.size()==1 && s.tab()->repo.history[0].subject=="First native commit");
+        ctx->SetRef(ui::kHomeWindow);
+        ctx->ItemClick("**/##revision");ctx->Yield(3);
+        IM_CHECK(s.tab()->patch.text.find("+First change")!=std::string::npos);
+        capture(ctx,"02-repository");
     });
 
     add("about_box_is_modal", [](ImGuiTestContext* ctx) {
@@ -102,7 +116,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         capture(ctx, "02-about");
         // While it is open the rest of the interface must not take clicks.
         // Moving over Home and clicking proves it: the modal keeps hover and the click does nothing.
-        const int clicks = state(ctx).clicks;
+
         ImGuiWindow* home = ImGui::FindWindowByName(ui::kHomeWindow);
         ctx->MouseMoveToPos(ImVec2(home->Pos.x + 30, home->Pos.y + home->Size.y - 30));
         ctx->Yield(2);
@@ -110,7 +124,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         ctx->MouseClick(0);
         ctx->Yield(2);
         IM_CHECK(ImGui::GetTopMostPopupModal() == about);
-        IM_CHECK_EQ(state(ctx).clicks, clicks);
+
         ctx->SetRef(ui::kAboutPopup);
         ctx->ItemClick("Close");
         ctx->Yield(2);
@@ -124,7 +138,7 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(ImGui::GetTopMostPopupModal() == nullptr);
     });
 
-    add("interface_scales_from_menu_keys_and_slider_buttons", [](ImGuiTestContext* ctx) {
+    add("interface_scales_from_menu_and_keys", [](ImGuiTestContext* ctx) {
         reset(ctx);
         app::AppState& s = state(ctx);
         const float base_font = ImGui::GetFontSize();
@@ -145,17 +159,9 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK(near(s.settings.ui_scale, 1.6f));
         ctx->KeyPress(ImGuiMod_Ctrl | ImGuiKey_0);
         IM_CHECK(near(s.settings.ui_scale, 1.0f));
-        ctx->SetRef(ui::kInspectorWindow);
-        ctx->ItemClick("**/###Scale up");
-        IM_CHECK(near(s.settings.ui_scale, 1.1f));
-        ctx->ItemClick("**/###Scale down");
-        ctx->ItemClick("**/###Scale down");
-        IM_CHECK(near(s.settings.ui_scale, 0.9f));
-        ctx->Yield(3);
-        IM_CHECK(near(ImGui::GetStyle().FontScaleMain, 0.9f));
     });
 
-    add("theme_changes_from_menu_and_inspector", [](ImGuiTestContext* ctx) {
+    add("theme_changes_from_menu", [](ImGuiTestContext* ctx) {
         reset(ctx);
         app::AppState& s = state(ctx);
         const ImVec4 dark_bg = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
@@ -167,31 +173,13 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         IM_CHECK_EQ(ui::current_theme(), light);
         IM_CHECK(ImGui::GetStyle().Colors[ImGuiCol_WindowBg].x > dark_bg.x + 0.5f);
         capture(ctx, "04-light");
-        ctx->SetRef(ui::kInspectorWindow);
-        ctx->ItemClick("**/##theme-Nord");
-        ctx->Yield(3);
+        ctx->SetRef("##MainMenuBar");
+        ctx->MenuClick("View/###Theme/Nord");ctx->Yield(3);
         IM_CHECK_EQ(ui::current_theme(), ui::theme_index_by_name("Nord"));
         // Re-applying the same theme every frame would be wasted work.
         const unsigned applies = ui::apply_count_for_tests();
         ctx->Yield(5);
         IM_CHECK_EQ(ui::apply_count_for_tests(), applies);
-    });
-
-    add("panels_toggle_and_layout_resets", [](ImGuiTestContext* ctx) {
-        reset(ctx);
-        app::AppState& s = state(ctx);
-        ctx->SetRef("##MainMenuBar");
-        ctx->MenuClick("View/Log");
-        ctx->Yield(2);
-        IM_CHECK(!s.settings.show_log);
-        IM_CHECK(!visible(ui::kLogWindow));
-        ctx->SetRef(ui::kInspectorWindow);
-        ctx->ItemClick("**/Home");
-        ctx->Yield(2);
-        IM_CHECK(!visible(ui::kHomeWindow));
-        ctx->ItemClick("**/###Reset layout");
-        ctx->Yield(3);
-        IM_CHECK(visible(ui::kHomeWindow) && visible(ui::kLogWindow));
     });
 
     add("errors_show_in_a_modal_until_dismissed", [](ImGuiTestContext* ctx) {

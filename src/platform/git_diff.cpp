@@ -55,6 +55,27 @@ bool diff(const app::Tab& tab,app::Patch& result,std::string& error) {
         for(size_t i=0;i<git_diff_num_deltas(d);++i)
             p.files.push_back(git::str(git_diff_get_delta(d,i)->new_file.path));
         p.text=bytes(d);
+        for(size_t file=0;file<git_diff_num_deltas(d);++file) {
+            GitPatch patch;
+            git::check(git_patch_from_diff(patch.out(),d,file));
+            auto* delta=git_diff_get_delta(d,file);
+            p.rows.push_back({git::str(delta->new_file.path),-1,-1,'F'});
+            if(delta->flags&GIT_DIFF_FLAG_BINARY) p.rows.push_back({"Binary content",-1,-1,'B'});
+            for(size_t h=0;h<git_patch_num_hunks(patch);++h) {
+                const git_diff_hunk* header;size_t n=0;
+                git::check(git_patch_get_hunk(&header,&n,patch,h));
+                std::string heading(header->header,header->header_len);
+                if(heading.ends_with('\n'))heading.pop_back();
+                p.rows.push_back({std::move(heading),static_cast<int>(h),-1,'@'});
+                for(size_t i=0;i<n;++i) {
+                    const git_diff_line* l=nullptr;
+                    git::check(git_patch_get_line_in_hunk(&l,patch,h,i));
+                    std::string text(l->content,l->content_len);
+                    while(!text.empty() && (text.back()=='\n'||text.back()=='\r'))text.pop_back();
+                    p.rows.push_back({std::move(text),static_cast<int>(h),static_cast<int>(i),l->origin});
+                }
+            }
+        }
         result=std::move(p);error.clear();return true;
     } catch(const std::exception& e){error=e.what();return false;}
 }

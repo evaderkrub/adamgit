@@ -35,9 +35,15 @@ struct Request {
     std::string root, value, extra, username, token;
     int depth = 300;
 };
+struct PatchRow {
+    std::string text;
+    int hunk = -1, line = -1;
+    char kind = ' ';
+};
 struct Patch {
     std::string title, message, text;
     std::vector<std::string> files;
+    std::vector<PatchRow> rows;
 };
 struct Tab {
     Snapshot repo;
@@ -47,6 +53,7 @@ struct Tab {
     bool staged = false, split = false;
     Patch patch;
     std::vector<std::string> files;
+    std::vector<std::string> revision_files;
     std::string file_filter, editor_path, editor_text, editor_saved, blame_text;
     int selected_hunk = -1, selected_line = -1;
     bool files_loaded = false;

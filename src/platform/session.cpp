@@ -1,0 +1,126 @@
+#include "platform/session.h"
+#include "platform/git_internal.h"
+#include "platform/platform.h"
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <sstream>
+#include <iomanip>
+
+namespace tpl::platform {
+namespace {
+void SDLCALL folder_result(void*,const char* const* files,int) {
+    if(!files || !*files) return;
+    SDL_Event event{};
+    event.type=SDL_EVENT_USER;
+    event.user.code=0x4753;
+    event.user.data1=SDL_strdup(files[0]);
+    if(!SDL_PushEvent(&event)) SDL_free(event.user.data1);
+}
+std::filesystem::path editable_path(const app::Tab& tab,const std::string& name) {
+    const auto root=std::filesystem::canonical(path_from_utf8(tab.repo.root));
+    const auto file=std::filesystem::canonical(root/path_from_utf8(name));
+    const auto relative=file.lexically_relative(root);
+    if(relative.empty() || *relative.begin()==".." || relative.is_absolute() || !std::filesystem::is_regular_file(file))
+        throw std::runtime_error("Choose a regular file inside the working tree.");
+    for(const auto& part:relative) if(SDL_strcasecmp(path_to_utf8(part).c_str(),".git")==0)
+        throw std::runtime_error("Repository metadata cannot be edited here.");
+    return file;
+}
+}
+void Session::init(app::AppState& s,std::filesystem::path directory,bool persist) {
+    if(!persist) return;
+    base=std::move(directory);
+    std::string data,error;
+    if(read_file(base/"recent.txt",data,error)) {
+        std::istringstream in(data);
+        std::string p;
+        while(s.recent.size()<12 && in>>std::quoted(p)) if(!p.empty()) s.recent.push_back(p);
+        saved_recent=s.recent;
+    }
+}
+void Session::tick(app::AppState& s,SDL_Window* window) {
+    if(s.browse) {
+        s.browse=false;
+        SDL_ShowOpenFolderDialog(folder_result,nullptr,window,nullptr,false);
+    }
+    if(job.valid() && job.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        Result result=job.get();
+        s.busy=false;
+        if(!result.error.empty()) {s.error=result.error;s.status="Repository operation failed";}
+        if(!result.snapshot.root.empty()) {
+            auto it=std::find_if(s.tabs.begin(),s.tabs.end(),[&](const auto& t){return t.repo.root==result.snapshot.root;});
+            if(it==s.tabs.end()) {s.tabs.emplace_back(); it=s.tabs.end()-1;s.reset_layout_requested=true;}
+            s.active=static_cast<int>(it-s.tabs.begin());
+            it->repo=std::move(result.snapshot);
+            it->files_loaded=false;
+            it->details_key.clear();
+            if(result.applied && (result.action==app::Action::Commit || result.action==app::Action::Amend))
+                it->message.clear();
+            if(!it->path.empty() && it->selected.empty() && std::none_of(it->repo.changes.begin(),it->repo.changes.end(),
+               [&](const auto& c){return c.path==it->path && c.staged==it->staged;})) it->path.clear();
+            if(result.error.empty()) s.status=it->repo.name+"   /   "+it->repo.branch;
+            if(result.applied) app::add_log(s,app::LogEntry::Level::Success,s.status);
+            std::erase(s.recent,it->repo.root);
+            s.recent.insert(s.recent.begin(),it->repo.root);
+            if(s.recent.size()>12) s.recent.resize(12);
+        }
+    }
+    if(s.pending && !s.busy) {
+        auto q=std::move(*s.pending);s.pending.reset();s.busy=true;
+        s.status="Reading repository…";
+        job=std::async(std::launch::async,[q=std::move(q)] {
+            Result result;result.action=q.action;result.root=q.root;
+            result.applied=execute(q,result.snapshot,result.error);
+            if(!result.applied && q.action!=app::Action::Refresh && q.action!=app::Action::Init && q.action!=app::Action::Clone) {
+                // Merge and rebase can leave a useful conflict state even on failure.
+                std::string ignored;
+                app::Request refresh;refresh.root=q.root;refresh.depth=q.depth;
+                execute(refresh,result.snapshot,ignored);
+            }
+            return result;
+        });
+    }
+    if(!base.empty() && saved_recent!=s.recent) {
+        std::ostringstream out;for(const auto& p:s.recent) out<<std::quoted(p)<<'\n';
+        std::string error;
+        if(!write_file(base/"recent.txt",out.str(),error)) app::add_log(s,app::LogEntry::Level::Warning,error);
+        saved_recent=s.recent;
+    }
+}
+bool list_files(app::Tab& t,std::string& error) {
+    try {
+        git::Runtime runtime;auto r=git::open(t.repo.root); auto i=git::index(r);
+        std::vector<std::string> paths;
+        for(size_t n=0;n<git_index_entrycount(i);++n) paths.emplace_back(git_index_get_byindex(i,n)->path);
+        for(const auto& c:t.repo.changes) if(!c.staged && c.status=='A') paths.push_back(c.path);
+        std::sort(paths.begin(),paths.end());paths.erase(std::unique(paths.begin(),paths.end()),paths.end());
+        t.files=std::move(paths);t.files_loaded=true;return true;
+    } catch(const std::exception& e){error=e.what();return false;}
+}
+bool edit_file(app::Tab& t,const std::string& name,std::string& error) {
+    try {
+        if(t.editor_text!=t.editor_saved && t.editor_path!=name) throw std::runtime_error("Save or discard the open edit before opening another file.");
+        if(t.editor_path==name) return true;
+        auto p=editable_path(t,name);
+        if(std::filesystem::file_size(p)>8*1024*1024) throw std::runtime_error("The text editor accepts files up to 8 MiB.");
+        std::string content;if(!read_file(p,content,error)) return false;
+        if(content.find('\0')!=content.npos) throw std::runtime_error("This is a binary file.");
+        t.editor_path=name;t.editor_text=t.editor_saved=std::move(content);return true;
+    } catch(const std::exception& e){error=e.what();return false;}
+}
+bool save_file(app::Tab& t,std::string& error) {
+    try {
+        auto p=editable_path(t,t.editor_path);
+        std::string current;if(!read_file(p,current,error)) return false;
+        if(current!=t.editor_saved) throw std::runtime_error("The file changed on disk. Copy your edit before reloading.");
+        // Keep the original file permissions when replacing the working copy.
+        auto temporary=p;
+        temporary += ".gitslop-"+std::to_string(SDL_GetPerformanceCounter())+".tmp";
+        if(!write_file(temporary,t.editor_text,error)) return false;
+        std::filesystem::permissions(temporary,std::filesystem::status(p).permissions());
+        std::error_code ec;std::filesystem::rename(temporary,p,ec);
+        if(ec){std::filesystem::remove(temporary);throw std::runtime_error(ec.message());}
+        t.editor_saved=t.editor_text;t.details_key.clear();return true;
+    } catch(const std::exception& e){error=e.what();return false;}
+}
+}

@@ -1,6 +1,8 @@
 // Application state. Plain structs and free functions with no window or
 // ImGui dependency, so every rule here is testable from a console binary.
 #pragma once
+#include "app/repository.h"
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,7 +67,16 @@ struct AppState {
     std::string error;             // shown in a modal until dismissed
     std::string status;            // one line in the status bar
     std::vector<LogEntry> log;
-    int clicks = 0;                // demo counter on the home page
+    std::vector<Tab> tabs;
+    std::vector<std::string> recent;
+    int active = -1;
+    bool busy = false, browse = false, show_activity = false;
+    std::optional<Request> pending;
+    std::optional<Action> dialog;
+    std::string dialog_title, input, extra, user, secret;
+    std::string open_folder;
+    bool focus_dialog = false;
+    Tab* tab() { return active >= 0 && active < static_cast<int>(tabs.size()) ? &tabs[active] : nullptr; }
 };
 
 void apply(AppState& state, Command command);

@@ -1,6 +1,7 @@
 #include "ui/workspace.h"
 #include "app_info.h"
 #include "ui/theme.h"
+#include "ui/repo_ui.h"
 #include "IconsMaterialDesign.h"
 #include "imgui_internal.h"
 #include <algorithm>
@@ -40,17 +41,6 @@ void muted(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, col(palette().textMuted));
     ImGui::TextWrapped("%s", text);
     ImGui::PopStyleColor();
-}
-
-// Small uppercase-style section caption, the way modern settings panes group controls.
-void section(const char* text) {
-    ImGui::Dummy(ImVec2(0, em(0.3f)));
-    ImGui::PushFont(loaded_fonts.bold, ImGui::GetStyle().FontSizeBase * 0.85f);
-    ImGui::PushStyleColor(ImGuiCol_Text, col(palette().textFaint));
-    ImGui::TextUnformatted(text);
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0, em(0.1f)));
 }
 
 bool accent_button(const char* label, ImVec2 size = ImVec2(0, 0)) {
@@ -99,14 +89,18 @@ void main_menu(app::AppState& s) {
     ImGui::SameLine(0, em(1.2f));
 
     if (ImGui::BeginMenu("File")) {
+        repo_file_menu(s);
+        ImGui::Separator();
         if (menu_item(ICON_MD_EXIT_TO_APP, "Exit", "Ctrl+Q")) app::apply(s, app::Command::Quit);
         ImGui::EndMenu();
     }
+    repo_menus(s);
     if (ImGui::BeginMenu("View")) {
         app::Settings& settings = s.settings;
-        ImGui::MenuItem("Home", nullptr, &settings.show_home);
-        ImGui::MenuItem("Inspector", nullptr, &settings.show_inspector);
-        ImGui::MenuItem("Log", nullptr, &settings.show_log);
+        ImGui::MenuItem("History", nullptr, &settings.show_home);
+        ImGui::MenuItem("Changes", nullptr, &settings.show_inspector);
+        ImGui::MenuItem("Patch", nullptr, &settings.show_log);
+        ImGui::MenuItem("Activity", nullptr, &s.show_activity);
         ImGui::Separator();
         if (ImGui::BeginMenu(labelled(ICON_MD_PALETTE, "Theme").c_str())) {
             for (int i = 0; i < theme_count(); ++i)
@@ -161,198 +155,30 @@ void status_bar(app::AppState& s) {
     ImGui::PopStyleColor();
 }
 
-void build_default_layout(ImGuiID dockspace) {
+void build_default_layout(ImGuiID dockspace, bool open) {
     ImGui::DockBuilderRemoveNode(dockspace);
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->WorkSize);
     ImGuiID main = dockspace;
+    if (!open) {
+        ImGui::DockBuilderDockWindow(kHomeWindow, main);
+        ImGui::DockBuilderFinish(dockspace);
+        return;
+    }
+    const ImGuiID left = ImGui::DockBuilderSplitNode(main, ImGuiDir_Left, 0.17f, nullptr, &main);
+    ImGui::DockBuilderDockWindow("Repository",left);
     const ImGuiID right = ImGui::DockBuilderSplitNode(main, ImGuiDir_Right, 0.28f, nullptr, &main);
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(main, ImGuiDir_Down, 0.28f, nullptr, &main);
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(main, ImGuiDir_Down, 0.39f, nullptr, &main);
     ImGui::DockBuilderDockWindow(kHomeWindow, main);
     ImGui::DockBuilderDockWindow(kInspectorWindow, right);
     ImGui::DockBuilderDockWindow(kLogWindow, bottom);
     // Each tab already has its own close button; the per-node close and
     // window-menu buttons only duplicate it and make the chrome look busy.
     // These are per-node flags (saved in layout.ini), so set them on every leaf.
-    for (const ImGuiID id : {main, right, bottom})
+    for (const ImGuiID id : {main, left, right, bottom})
         if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(id))
             node->LocalFlags |= ImGuiDockNodeFlags_NoWindowMenuButton | ImGuiDockNodeFlags_NoCloseButton;
     ImGui::DockBuilderFinish(dockspace);
-}
-
-void card(const char* icon, const char* title, const char* body, const char* action, bool* pressed) {
-    const Palette& p = palette();
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, col(p.surface));
-    ImGui::PushStyleColor(ImGuiCol_Border, col(p.border));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em(1.0f), em(0.9f)));
-    ImGui::BeginChild(title, ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-    // A tinted round badge behind the icon is what makes a card read as a
-    // card instead of a framed block of widgets.
-    const float badge = em(2.2f);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + badge, at.y + badge), p.accentFill, badge * 0.3f);
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);
-    const ImVec2 glyph = ImGui::CalcTextSize(icon);
-    ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + (badge - glyph.x) * 0.5f, at.y + (badge - glyph.y) * 0.5f), p.accent, icon);
-    ImGui::PopFont();
-    ImGui::Dummy(ImVec2(badge, badge));
-    ImGui::Dummy(ImVec2(0, em(0.2f)));
-    heading(title, 1.08f);
-    muted(body);
-    ImGui::Dummy(ImVec2(0, em(0.3f)));
-    if (ImGui::Button(action)) *pressed = true;
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor(2);
-}
-
-void home_window(app::AppState& s) {
-    if (!s.settings.show_home) return;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em(1.6f), em(1.4f)));
-    const bool open = ImGui::Begin(kHomeWindow, &s.settings.show_home);
-    ImGui::PopStyleVar();
-    if (!open) { ImGui::End(); return; }
-
-    heading("Welcome", 2.0f);
-    muted("A blank SDL3 + Dear ImGui application. Replace these panels with your own; the theme, "
-          "scaling, docking, settings and test harness are already wired up.");
-    ImGui::Dummy(ImVec2(0, em(0.8f)));
-
-    // Cards reflow from three columns down to one as the panel narrows.
-    const float min_card = em(15.0f);
-    const int columns = std::clamp(static_cast<int>(ImGui::GetContentRegionAvail().x / min_card), 1, 3);
-    bool hello = false, theme = false, about = false;
-    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(em(0.4f), em(0.4f)));
-    if (ImGui::BeginTable("cards", columns, ImGuiTableFlags_SizingStretchSame)) {
-        ImGui::TableNextColumn();
-        card(ICON_MD_WAVING_HAND, "Say hello", "Adds a line to the log so you can see state flow from a button into another panel.", labelled(ICON_MD_ADD, "Say hello").c_str(), &hello);
-        ImGui::TableNextColumn();
-        card(ICON_MD_PALETTE, "Themes", "Five token-based themes. Every ImGui color is derived from seventeen semantic tokens.", labelled(ICON_MD_CONTRAST, "Next theme").c_str(), &theme);
-        ImGui::TableNextColumn();
-        card(ICON_MD_INFO, "About", "Version, credits and licenses, shown in a modal dialog.", labelled(ICON_MD_OPEN_IN_NEW, "Open About").c_str(), &about);
-        ImGui::EndTable();
-    }
-    ImGui::PopStyleVar();
-
-    if (hello) {
-        ++s.clicks;
-        app::add_log(s, app::LogEntry::Level::Success, "Hello #" + std::to_string(s.clicks));
-        s.status = "Said hello " + std::to_string(s.clicks) + (s.clicks == 1 ? " time" : " times");
-    }
-    if (theme) app::set_theme(s, (s.settings.theme + 1) % theme_count(), theme_count());
-    if (about) app::apply(s, app::Command::ShowAbout);
-
-    ImGui::Dummy(ImVec2(0, em(0.8f)));
-    section("KEYBOARD");
-    if (ImGui::BeginTable("keys", 2, ImGuiTableFlags_SizingFixedFit)) {
-        const auto row = [](const char* keys, const char* what) {
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::PushFont(loaded_fonts.mono, 0.0f);
-            ImGui::TextUnformatted(keys);
-            ImGui::PopFont();
-            ImGui::TableNextColumn();
-            ImGui::PushStyleColor(ImGuiCol_Text, col(palette().textMuted));
-            ImGui::TextUnformatted(what);
-            ImGui::PopStyleColor();
-        };
-        row("Ctrl + =  /  Ctrl + -", "Scale the interface up or down");
-        row("Ctrl + 0", "Back to 100%");
-        row("Ctrl + wheel", "Scale with the mouse");
-        row("F1", "About");
-        row("Ctrl + Q", "Exit");
-        ImGui::EndTable();
-    }
-    ImGui::End();
-}
-
-void inspector_window(app::AppState& s) {
-    if (!s.settings.show_inspector) return;
-    if (!ImGui::Begin(kInspectorWindow, &s.settings.show_inspector)) { ImGui::End(); return; }
-    const Palette& p = palette();
-
-    section("THEME");
-    for (int i = 0; i < theme_count(); ++i) {
-        const ThemeTokens& t = theme_at(i);
-        const bool selected = s.settings.theme == i;
-        const std::string id = std::string("##theme-") + t.name;
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float h = ImGui::GetFrameHeight();
-        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0, 0.5f));
-        if (ImGui::Selectable(id.c_str(), selected, 0, ImVec2(0, h))) app::set_theme(s, i, theme_count());
-        ImGui::PopStyleVar();
-        // A swatch of the theme's own background and accent previews it
-        // without the user having to switch to see it.
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        const float r = h * 0.28f;
-        const ImVec2 center(at.x + em(0.4f) + r, at.y + h * 0.5f);
-        draw->AddCircleFilled(center, r, t.background);
-        draw->AddCircle(center, r, p.border);
-        draw->AddCircleFilled(ImVec2(center.x + r * 0.9f, center.y), r * 0.62f, t.accent);
-        draw->AddText(ImVec2(center.x + r * 2.4f, at.y + (h - ImGui::GetFontSize()) * 0.5f), selected ? p.text : p.textMuted, t.name);
-        if (selected) {
-            const ImVec2 check = ImGui::CalcTextSize(ICON_MD_CHECK);
-            draw->AddText(ImVec2(at.x + ImGui::GetContentRegionAvail().x - check.x - em(0.4f), at.y + (h - check.y) * 0.5f), p.accent, ICON_MD_CHECK);
-        }
-    }
-
-    section("INTERFACE SCALE");
-    int percent = app::scale_percent(s.settings.ui_scale);
-    if (ImGui::Button(ICON_MD_REMOVE "###Scale down", ImVec2(ImGui::GetFrameHeight(), 0))) app::apply(s, app::Command::ZoomOut);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
-    // Edits apply on release: re-scaling mid-drag moves the slider under the cursor.
-    ImGui::SliderInt("###Scale", &percent, static_cast<int>(app::kMinScale * 100), static_cast<int>(app::kMaxScale * 100), "%d%%");
-    if (ImGui::IsItemDeactivatedAfterEdit()) s.settings.ui_scale = app::clamp_scale(static_cast<float>(percent / 5 * 5) / 100.0f);
-    ImGui::SameLine();
-    if (ImGui::Button(ICON_MD_ADD "###Scale up", ImVec2(ImGui::GetFrameHeight(), 0))) app::apply(s, app::Command::ZoomIn);
-
-    section("PANELS");
-    ImGui::Checkbox("Home", &s.settings.show_home);
-    ImGui::Checkbox("Log", &s.settings.show_log);
-    ImGui::Dummy(ImVec2(0, em(0.3f)));
-    if (ImGui::Button(labelled(ICON_MD_RESTART_ALT, "Reset layout").c_str())) app::apply(s, app::Command::ResetLayout);
-    ImGui::End();
-}
-
-void log_window(app::AppState& s) {
-    if (!s.settings.show_log) return;
-    if (!ImGui::Begin(kLogWindow, &s.settings.show_log)) { ImGui::End(); return; }
-    const Palette& p = palette();
-    if (ImGui::Button(labelled(ICON_MD_DELETE_SWEEP, "Clear").c_str())) app::apply(s, app::Command::ClearLog);
-    ImGui::SameLine();
-    ImGui::PushStyleColor(ImGuiCol_Text, col(p.textFaint));
-    ImGui::AlignTextToFramePadding();
-    ImGui::Text("%d entries", static_cast<int>(s.log.size()));
-    ImGui::PopStyleColor();
-
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, col(p.codeBackground));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(em(0.6f), em(0.4f)));
-    if (ImGui::BeginChild("entries", ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding)) {
-        ImGui::PushFont(loaded_fonts.mono, ImGui::GetStyle().FontSizeBase * 0.92f);
-        for (const app::LogEntry& entry : s.log) {
-            const char* icon = ICON_MD_INFO;
-            ImU32 tint = p.textFaint;
-            switch (entry.level) {
-            case app::LogEntry::Level::Info: break;
-            case app::LogEntry::Level::Success: icon = ICON_MD_CHECK_CIRCLE; tint = p.success; break;
-            case app::LogEntry::Level::Warning: icon = ICON_MD_WARNING; tint = p.warning; break;
-            case app::LogEntry::Level::Error: icon = ICON_MD_ERROR; tint = p.danger; break;
-            }
-            ImGui::PushStyleColor(ImGuiCol_Text, col(tint));
-            ImGui::TextUnformatted(icon);
-            ImGui::PopStyleColor();
-            ImGui::SameLine();
-            ImGui::TextUnformatted(entry.text.c_str());
-        }
-        // Follow new entries only while the user is already at the bottom.
-        if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f) ImGui::SetScrollHereY(1.0f);
-        ImGui::PopFont();
-    }
-    ImGui::EndChild();
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-    ImGui::End();
 }
 
 void dialogs(app::AppState& s) {
@@ -371,8 +197,8 @@ void dialogs(app::AppState& s) {
         ImGui::PopStyleColor();
         ImGui::Dummy(ImVec2(0, em(0.6f)));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + em(26.0f));
-        ImGui::TextWrapped("A starting point for native desktop tools: C++20, SDL3 and Dear ImGui with docking, "
-                           "themes, interface scaling and end-to-end tests.");
+        ImGui::TextWrapped("A native Git client for exploring history, reviewing patches, staging changes "
+                           "and managing branches. Built with libgit2, SDL3 and Dear ImGui.");
         ImGui::Dummy(ImVec2(0, em(0.4f)));
         muted("Open Sans, Fira Code and Material Icons are bundled under their own licenses. "
               "See the assets/licenses folder beside the executable.");
@@ -410,16 +236,15 @@ const Fonts& fonts() { return loaded_fonts; }
 void draw_workspace(app::AppState& s) {
     shortcuts(s);
     main_menu(s);
+    repo_toolbar(s);
     status_bar(s);
     const ImGuiID dockspace = ImGui::GetID("MainDockSpace");
     if (s.reset_layout_requested || !ImGui::DockBuilderGetNode(dockspace)) {
-        build_default_layout(dockspace);
+        build_default_layout(dockspace, s.tab()!=nullptr);
         s.reset_layout_requested = false;
     }
     ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
-    home_window(s);
-    inspector_window(s);
-    log_window(s);
+    draw_repository(s);
     dialogs(s);
 }
 

@@ -1,0 +1,24 @@
+#pragma once
+#include "app/state.h"
+#include <future>
+#include <filesystem>
+struct SDL_Window;
+namespace tpl::platform {
+class Session {
+    struct Result {
+        app::Snapshot snapshot;
+        std::string error, root;
+        app::Action action = app::Action::Refresh;
+        bool applied = false;
+    };
+    std::future<Result> job;
+    std::vector<std::string> saved_recent;
+    std::filesystem::path base;
+public:
+    void init(app::AppState& state, std::filesystem::path directory, bool persist);
+    void tick(app::AppState& state, SDL_Window* window);
+};
+bool list_files(app::Tab& tab, std::string& error);
+bool edit_file(app::Tab& tab, const std::string& file, std::string& error);
+bool save_file(app::Tab& tab, std::string& error);
+}

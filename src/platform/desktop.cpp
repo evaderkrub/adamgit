@@ -1,4 +1,5 @@
 #include "platform/platform.h"
+#include "platform/session.h"
 #include "app_info.h"
 #include "app/state.h"
 #include "ui/theme.h"
@@ -102,6 +103,7 @@ bool load_fonts(const std::filesystem::path& base) {
 
 struct Desktop {
     app::AppState state;
+    Session session;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     bool testing = false;
@@ -140,6 +142,12 @@ bool Desktop::init(int argc, char** argv) {
 #endif
     if (!SDL_Init(SDL_INIT_VIDEO)) { fail(APP_DISPLAY_NAME, SDL_GetError()); return false; }
     base = executable_directory();
+    session.init(state,base,!testing && !smoke_frames);
+    if(!testing && argc==2 && argv[1][0]!='-') {
+        app::Request request;
+        request.root=argv[1];
+        state.pending=std::move(request);
+    }
 
     // Tests always start from defaults so a developer's own settings cannot
     // make them pass or fail.
@@ -227,12 +235,26 @@ bool Desktop::frame() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
+        if(event.type==SDL_EVENT_USER && event.user.code==0x4753 && event.user.data1) {
+            if(state.dialog) state.input=static_cast<const char*>(event.user.data1);
+            SDL_free(event.user.data1);
+        }
+        if(event.type==SDL_EVENT_DROP_FILE && event.drop.data && !state.busy) {
+            app::Request request;
+            request.root=event.drop.data;
+            state.pending=std::move(request);
+        }
+        if(event.type==SDL_EVENT_WINDOW_FOCUS_GAINED && state.tab() && !state.busy && !state.dialog && !testing) {
+            app::Request request;request.root=state.tab()->repo.root;request.depth=state.tab()->depth;
+            state.pending=std::move(request);
+        }
         if (event.type == SDL_EVENT_QUIT) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) state.dpi_scale = SDL_GetWindowDisplayScale(window);
     }
     // Theme and scale changes requested during the last frame land here,
     // between frames, where replacing the style is safe.
+    session.tick(state,window);
     ui::pump_appearance(state.settings.theme, state.settings.ui_scale, state.dpi_scale);
     if (title_bar_theme != ui::current_theme()) {
         title_bar_theme = ui::current_theme();

@@ -14,9 +14,9 @@ void set_fonts(Fonts fonts);
 const Fonts& fonts();
 
 // Window titles double as test-engine references, so they live in one place.
-inline constexpr const char* kHomeWindow = "Home";
-inline constexpr const char* kInspectorWindow = "Inspector";
-inline constexpr const char* kLogWindow = "Log";
+inline constexpr const char* kHomeWindow = "History";
+inline constexpr const char* kInspectorWindow = "Changes";
+inline constexpr const char* kLogWindow = "Patch";
 inline constexpr const char* kAboutPopup = "About";
 inline constexpr const char* kErrorPopup = "Something went wrong";
 
