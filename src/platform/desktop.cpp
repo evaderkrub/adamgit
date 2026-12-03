@@ -140,6 +140,7 @@ struct Desktop {
     Session session;
     SDL_Window *window = nullptr;
     SDL_Renderer *renderer = nullptr;
+    SDL_Texture *gecko = nullptr;
     bool testing = false;
     int smoke_frames = 0;
     int frames = 0;
@@ -209,7 +210,6 @@ bool Desktop::init(int argc, char **argv) {
         SDL_Quit();
         return false;
     }
-    host::decorate_window(window);
     SDL_SetWindowMinimumSize(window, 720, 480);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     renderer = SDL_CreateRenderer(window, nullptr);
@@ -219,6 +219,20 @@ bool Desktop::init(int argc, char **argv) {
         SDL_Quit();
         return false;
     }
+    const auto icon_path = path_to_utf8(base / "assets" / "icons" / "gecko.bmp");
+    if (SDL_Surface *icon = SDL_LoadBMP(icon_path.c_str())) {
+        SDL_SetWindowIcon(window, icon);
+        gecko = SDL_CreateTextureFromSurface(renderer, icon);
+        SDL_DestroySurface(icon);
+    }
+    if (!gecko) {
+        fail(APP_DISPLAY_NAME, "Could not load " + icon_path + ": " + SDL_GetError());
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return false;
+    }
+    host::decorate_window(window);
     // Tests run unthrottled; vsync would make the suite take as long as a person.
     SDL_SetRenderVSync(renderer, testing ? 0 : 1);
 
@@ -327,7 +341,7 @@ bool Desktop::frame() {
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    ui::draw_workspace(state);
+    ui::draw_workspace(state, reinterpret_cast<ImTextureID>(gecko));
     ImGui::Render();
     const ImGuiIO &io = ImGui::GetIO();
     SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);

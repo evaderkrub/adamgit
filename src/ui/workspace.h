@@ -23,6 +23,6 @@ inline constexpr const char *kErrorPopup = "Something went wrong";
 
 // Draws one frame of the whole interface. Reads and edits `state` but owns
 // nothing; everything persistent lives in app::AppState.
-void draw_workspace(app::AppState &state);
+void draw_workspace(app::AppState &state, ImTextureID icon);
 
 } // namespace tpl::ui

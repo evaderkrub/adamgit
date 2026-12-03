@@ -54,14 +54,14 @@ bool contains(const std::string &value, const std::string &query) {
                value.end() ||
            query.empty();
 }
-void welcome(app::AppState &s) {
+void welcome(app::AppState &s, ImTextureID icon) {
     const float available = ImGui::GetContentRegionAvail().x;
     const float width = std::min(em(39), available);
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, (available - width) * 0.5f));
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(em(1), ImGui::GetContentRegionAvail().y * 0.15f));
     ImGui::BeginGroup();
     ImGui::PushFont(fonts().bold, ImGui::GetStyle().FontSizeBase * 2.6f);
-    tint(palette().accent, ICON_MD_ACCOUNT_TREE);
+    ImGui::Image(icon, ImVec2(em(1), em(1)));
     ImGui::SameLine();
     ImGui::TextUnformatted("GitSlop");
     ImGui::PopFont();
@@ -684,7 +684,7 @@ void draw_patch(app::AppState &s, app::Tab &t) {
     ImGui::PopFont();
 }
 } // namespace
-void draw_repository(app::AppState &s) {
+void draw_repository(app::AppState &s, ImTextureID icon) {
     auto t = s.tab();
     ImGui::BeginDisabled(s.busy);
     if (t)
@@ -694,7 +694,7 @@ void draw_repository(app::AppState &s) {
             if (t)
                 history(s, *t);
             else
-                welcome(s);
+                welcome(s, icon);
         }
         ImGui::End();
     }

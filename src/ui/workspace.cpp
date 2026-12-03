@@ -82,15 +82,11 @@ void shortcuts(app::AppState &s) {
         app::apply(s, io.MouseWheel > 0 ? app::Command::ZoomIn : app::Command::ZoomOut);
 }
 
-void main_menu(app::AppState &s) {
+void main_menu(app::AppState &s, ImTextureID icon) {
     if (!ImGui::BeginMainMenuBar())
         return;
-    // Brand mark: the accent-colored glyph and name read as an application
-    // title bar rather than a debug overlay's menu strip.
     ImGui::PushFont(loaded_fonts.bold, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_Text, col(palette().accent));
-    ImGui::TextUnformatted(ICON_MD_SPACE_DASHBOARD);
-    ImGui::PopStyleColor();
+    ImGui::Image(icon, ImVec2(em(1), em(1)));
     ImGui::SameLine(0, em(0.4f));
     ImGui::TextUnformatted(APP_DISPLAY_NAME);
     ImGui::PopFont();
@@ -198,7 +194,7 @@ void build_default_layout(ImGuiID dockspace, bool open) {
     ImGui::DockBuilderFinish(dockspace);
 }
 
-void dialogs(app::AppState &s) {
+void dialogs(app::AppState &s, ImTextureID icon) {
     const Palette &p = palette();
     if (s.about_requested) {
         ImGui::OpenPopup(kAboutPopup);
@@ -210,9 +206,7 @@ void dialogs(app::AppState &s) {
     if (ImGui::BeginPopupModal(kAboutPopup, nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoTitleBar)) {
-        ImGui::PushFont(loaded_fonts.bold, ImGui::GetStyle().FontSizeBase * 2.4f);
-        ImGui::TextColored(col(p.accent), ICON_MD_SPACE_DASHBOARD);
-        ImGui::PopFont();
+        ImGui::Image(icon, ImVec2(em(2.4f), em(2.4f)));
         heading(APP_DISPLAY_NAME, 1.6f);
         ImGui::PushStyleColor(ImGuiCol_Text, col(p.textMuted));
         ImGui::TextUnformatted("Version " APP_VERSION);
@@ -258,9 +252,9 @@ void dialogs(app::AppState &s) {
 void set_fonts(Fonts value) { loaded_fonts = value; }
 const Fonts &fonts() { return loaded_fonts; }
 
-void draw_workspace(app::AppState &s) {
+void draw_workspace(app::AppState &s, ImTextureID icon) {
     shortcuts(s);
-    main_menu(s);
+    main_menu(s, icon);
     repo_toolbar(s);
     status_bar(s);
     const ImGuiID dockspace = ImGui::GetID(s.tab() ? "MainDockSpace" : "WelcomeDockSpace");
@@ -269,8 +263,8 @@ void draw_workspace(app::AppState &s) {
         s.reset_layout_requested = false;
     }
     ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
-    draw_repository(s);
-    dialogs(s);
+    draw_repository(s, icon);
+    dialogs(s, icon);
 }
 
 } // namespace tpl::ui
