@@ -1,0 +1,98 @@
+#include "platform/repository.h"
+#include "platform/hosting.h"
+#include <algorithm>
+#include <chrono>
+#include <git2.h>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+
+namespace fs=std::filesystem;
+using namespace tpl;
+using app::Action;
+namespace {
+void require(bool result,const std::string& what){if(!result)throw std::runtime_error(what);}
+struct Temp {
+    fs::path root=fs::temp_directory_path()/("gitslop-check-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    Temp(){fs::create_directories(root);}
+    ~Temp(){std::error_code ec;fs::remove_all(root,ec);}
+};
+struct Driver {
+    app::Tab tab;std::string error;
+    void run(Action a,const std::string& value={},const std::string& extra={}) {
+        app::Request q;q.root=tab.repo.root;q.action=a;q.value=value;q.extra=extra;
+        bool ok=platform::execute(q,tab.repo,error);
+        require(ok,"Action "+std::to_string(static_cast<int>(a))+" "+value+": "+error);
+    }
+    void diff(bool staged,const std::string& path) {
+        tab.selected.clear();tab.path=path;tab.staged=staged;
+        bool ok=platform::diff(tab,tab.patch,error);require(ok,error);
+    }
+    void add(const std::string& file,const std::string& data) {
+        std::ofstream out(fs::path(tab.repo.root)/file,std::ios::binary);out<<data;out.close();
+        require(static_cast<bool>(out),"write fixture");
+    }
+};
+void repository() {
+    Temp temp;Driver d;d.tab.repo.root=(temp.root/"project with spaces").string();
+    d.run(Action::Init);require(d.tab.repo.branch=="main","unborn branch");
+    d.run(Action::Identity,"Native Tester","tester@example.test");
+    d.add("sample.txt","one\ntwo\nthree\n");
+    d.run(Action::Stage,"sample.txt");d.run(Action::Unstage,"sample.txt");
+    require(d.tab.repo.changes.size()==1 && !d.tab.repo.changes.front().staged,"unstage on unborn branch");
+    d.run(Action::StageAll);d.run(Action::Commit,"First commit\n\nBody");
+    auto first=d.tab.repo.head;
+    d.add("sample.txt","one\nTWO\nthree\nfour\n");d.diff(false,"sample.txt");
+    auto line=d.tab.patch.rows.back();require(line.kind=='+',"locate added line");
+    bool ok=platform::apply_selection(d.tab,line.hunk,line.line,d.error);require(ok,"partial stage "+d.error);
+    d.diff(true,"sample.txt");require(d.tab.patch.text.find("+four")!=std::string::npos && d.tab.patch.text.find("+TWO")==std::string::npos,"selected line only");
+    ok=platform::apply_selection(d.tab,0,-1,d.error);require(ok,"unstage hunk "+d.error);
+    d.diff(true,"sample.txt");require(d.tab.patch.text.empty(),"index restored");
+    d.run(Action::Stash,"draft");require(d.tab.repo.stashes.size()==1 && d.tab.repo.changes.empty(),"stash");
+    d.run(Action::PopStash,d.tab.repo.stashes.front().id);require(d.tab.repo.stashes.empty()&&!d.tab.repo.changes.empty(),"pop stash");
+    d.run(Action::Branch,"topic");d.run(Action::Checkout,"topic");
+    d.run(Action::StageAll);d.run(Action::Commit,"Topic");auto topic=d.tab.repo.head;
+    d.run(Action::Tag,"v1");require(!d.tab.repo.tags.empty(),"annotated tag");
+    d.run(Action::Checkout,"main");d.add("main.txt","main\n");d.run(Action::StageAll);d.run(Action::Commit,"Main");
+    d.run(Action::Merge,"topic");require(d.tab.repo.history.front().parents.size()==2,"real merge commit");
+    d.tab.selected=topic;d.tab.compare=first;d.tab.path="sample.txt";
+    ok=platform::diff(d.tab,d.tab.patch,d.error);require(ok && d.tab.patch.text.find("+TWO")!=std::string::npos,"comparison");
+    std::string blame;ok=platform::blame(d.tab,blame,d.error);require(ok && blame.find("Native Tester")!=std::string::npos,"blame");
+    Driver copy;copy.tab.repo.root=(temp.root/"copy").string();
+    copy.run(Action::Clone,d.tab.repo.root);
+    require(copy.tab.repo.head==d.tab.repo.head,"local clone");
+    copy.run(Action::Identity,"Second Tester","second@example.test");
+    copy.run(Action::Branch,"delivery");copy.run(Action::Checkout,"delivery");
+    copy.add("delivered.txt","payload\n");copy.run(Action::StageAll);copy.run(Action::Commit,"Delivery");
+    git_libgit2_init();git_repository* bare=nullptr;
+    auto dest=(temp.root/"server.git").string();
+    int rc=git_repository_init(&bare,dest.c_str(),1);git_repository_free(bare);git_libgit2_shutdown();
+    require(rc==0,"bare test remote");
+    copy.run(Action::AddRemote,"publish",dest);
+    copy.run(Action::Push,"publish");copy.run(Action::Fetch,"publish");
+    d.run(Action::AddRemote,"publish",dest);d.run(Action::Fetch,"publish");d.run(Action::Checkout,"publish/delivery");
+    require(d.tab.repo.head==copy.tab.repo.head,"remote push");
+    d.run(Action::Checkout,"main");d.run(Action::Revert,topic);require(d.tab.repo.operation.empty(),"revert completed");
+    d.run(Action::ResetSoft,first);require(d.tab.repo.head==first&&!d.tab.repo.changes.empty(),"soft reset");
+    d.run(Action::ResetHard,first);require(d.tab.repo.changes.empty(),"hard reset");
+    d.run(Action::CherryPick,topic);require(std::any_of(d.tab.repo.history.begin(),d.tab.repo.history.end(),[&](auto& c){return c.id==d.tab.repo.head && c.subject=="Topic";}),"cherry-pick");
+    d.run(Action::Amend,"Amended subject");require(std::any_of(d.tab.repo.history.begin(),d.tab.repo.history.end(),[&](auto& c){return c.id==d.tab.repo.head && c.subject=="Amended subject";}),"amend");
+    fs::remove(fs::path(d.tab.repo.root)/"sample.txt");d.run(Action::StageAll);
+    require(d.tab.repo.changes.size()==1 && d.tab.repo.changes.front().status=='D' && d.tab.repo.changes.front().staged,"stage deleted file");
+}
+}
+int main(int argc,char**) {
+    try {
+        app::HostProject p;
+        require(app::parse_remote("git@gitlab.com:group/sub/project.git",p) && p.gitlab && p.path=="group/sub/project","GitLab group parsing");
+        require(app::parse_remote("https://github.com/Rising-Edge-Systems/gitslop.git",p) && !p.gitlab,"GitHub parsing");
+        require(!app::parse_remote("C:/local/project",p),"local path detection");
+        if(argc>1) {
+            app::Hosting h;h.project=p;h.request=app::HostAction::Issues;
+            auto result=platform::host_request(h,{});require(result.error.empty(),result.error);
+            std::cout<<"GitHub issue API returned "<<result.state.items.size()<<" issues\n";
+        } else repository();
+        std::cout<<"Repository checks passed\n";return 0;
+    } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
+}

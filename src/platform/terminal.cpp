@@ -90,8 +90,10 @@ bool Terminal::start(const app::Tab& tab,std::string& error) {
     PROCESS_INFORMATION pi{};
     wchar_t system[MAX_PATH]{};GetSystemDirectoryW(system,MAX_PATH);
     auto shell=std::filesystem::path(system)/L"cmd.exe";
-    wchar_t command[]=L"cmd.exe /D";
-    bool ok=attr && CreateProcessW(shell.c_str(),command,nullptr,nullptr,FALSE,EXTENDED_STARTUPINFO_PRESENT,
+    // A launcher such as CTest may itself have redirected standard handles.
+    // Bind the interactive shell explicitly to the attached pseudoconsole.
+    std::wstring command=L"cmd.exe /D /S /C \"\"" + shell.wstring() + L"\" /D <CONIN$ >CONOUT$ 2>&1\"";
+    bool ok=attr && CreateProcessW(shell.c_str(),command.data(),nullptr,nullptr,FALSE,EXTENDED_STARTUPINFO_PRESENT,
         nullptr,path_from_utf8(tab.repo.root).c_str(),&info.StartupInfo,&pi);
     DeleteProcThreadAttributeList(info.lpAttributeList);
     if(!ok)return fail();

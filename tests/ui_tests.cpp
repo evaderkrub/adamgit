@@ -102,6 +102,14 @@ void register_app_tests(ImGuiTestEngine* engine, app::AppState& shared) {
         ctx->ItemClick("**/##revision");ctx->Yield(3);
         IM_CHECK(s.tab()->patch.text.find("+First change")!=std::string::npos);
         capture(ctx,"02-repository");
+        ctx->KeyPress(ImGuiMod_Ctrl|ImGuiKey_GraveAccent);ctx->Yield(5);
+        IM_CHECK(s.tab()->terminal_open && s.tab()->terminal_running);
+        for(int i=0;i<400 && s.tab()->terminal_output.find('>')==std::string::npos;++i){SDL_Delay(10);ctx->Yield();}
+        s.tab()->terminal_input="echo terminalOK\r";
+        for(int i=0;i<400 && s.tab()->terminal_output.find("terminalOK")==std::string::npos;++i){SDL_Delay(10);ctx->Yield();}
+        if(s.tab()->terminal_output.find("terminalOK")==std::string::npos)std::printf("Terminal screen: [%s]\n",s.tab()->terminal_output.c_str());
+        IM_CHECK(s.tab()->terminal_output.find("terminalOK")!=std::string::npos);
+        s.tab()->terminal_open=false;ctx->Yield(3);
     });
 
     add("about_box_is_modal", [](ImGuiTestContext* ctx) {
