@@ -16,9 +16,11 @@ struct Revision {
     std::vector<std::string> parents, labels;
     int lane = 0;
     // Each pair connects a lane above this commit to a lane below it.
-    std::vector<std::pair<int,int>> edges;
+    std::vector<std::pair<int, int>> edges;
 };
-struct Reference { std::string name, id; };
+struct Reference {
+    std::string name, id;
+};
 struct Snapshot {
     std::string root, name, branch, head, operation, author, email;
     size_t ahead = 0, behind = 0;
@@ -27,12 +29,56 @@ struct Snapshot {
     std::vector<Reference> branches, tags, remotes, stashes, submodules, worktrees;
 };
 enum class Action {
-    Refresh, Init, Clone, Stage, Unstage, StageAll, UnstageAll, Commit, Amend,
-    Branch, Checkout, RenameBranch, SetUpstream, WorktreeAdd, WorktreeRemove, WorktreeLock, WorktreeUnlock,
-    SubmoduleAdd, SubmoduleUpdate, SubmoduleSync, SetRemoteUrl, PushTag, DeleteBranch, Tag, DeleteTag, AddRemote, DeleteRemote,
-    Fetch, Push, Pull, Stash, ApplyStash, PopStash, DropStash,
-    Merge, CherryPick, Revert, Rebase, Continue, Abort,
-    InteractiveRebase, ResetSoft, ResetMixed, ResetHard, Identity, ResolveOurs, ResolveTheirs
+    Refresh,
+    Init,
+    Clone,
+    DiscardFile,
+    IgnoreFile,
+    IgnoreFolder,
+    Stage,
+    Unstage,
+    StageAll,
+    UnstageAll,
+    Commit,
+    Amend,
+    Branch,
+    Checkout,
+    RenameBranch,
+    SetUpstream,
+    WorktreeAdd,
+    WorktreeRemove,
+    WorktreeLock,
+    WorktreeUnlock,
+    SubmoduleAdd,
+    SubmoduleUpdate,
+    SubmoduleSync,
+    SetRemoteUrl,
+    PushTag,
+    DeleteBranch,
+    Tag,
+    DeleteTag,
+    AddRemote,
+    DeleteRemote,
+    Fetch,
+    Push,
+    Pull,
+    Stash,
+    ApplyStash,
+    PopStash,
+    DropStash,
+    Merge,
+    CherryPick,
+    Revert,
+    Rebase,
+    Continue,
+    Abort,
+    InteractiveRebase,
+    ResetSoft,
+    ResetMixed,
+    ResetHard,
+    Identity,
+    ResolveOurs,
+    ResolveTheirs
 };
 struct Request {
     Action action = Action::Refresh;
@@ -57,7 +103,7 @@ struct Tab {
     Hosting hosting;
     int depth = 300;
     std::string filter, author_filter, date_from, date_to, path_filter;
-    std::string selected, compare, path, message, details_key;
+    std::string selected, compare, path, scroll_to, message, details_key;
     bool staged = false, split = false, tree_view = false;
     std::string history_path;
     Patch patch;
@@ -67,12 +113,11 @@ struct Tab {
     int selected_hunk = -1, selected_line = -1;
     bool files_loaded = false;
     std::string signing_key, passphrase;
-    bool signing_options=false;
+    bool signing_options = false;
     bool terminal_open = false, terminal_running = false;
     int terminal_rows = 20, terminal_columns = 80;
     std::string terminal_output, terminal_input;
-    int terminal_cursor_row = 0, terminal_cursor_column = 0;
+    int terminal_cursor_row = 0, terminal_cursor_column = 0, terminal_history_rows = 0;
 };
-void assign_lanes(std::vector<Revision>& history);
-}
-
+void assign_lanes(std::vector<Revision> &history);
+} // namespace tpl::app

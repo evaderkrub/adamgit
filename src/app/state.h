@@ -30,14 +30,14 @@ struct Settings {
     bool show_home = true;
     bool show_inspector = true;
     bool show_log = true;
-    bool operator==(const Settings&) const = default;
+    bool operator==(const Settings &) const = default;
 };
 
-std::string serialize_settings(const Settings& settings);
+std::string serialize_settings(const Settings &settings);
 // key=value lines. Unknown keys are skipped so an older build can read a newer
 // file. A malformed value fails the whole parse and leaves `out` untouched,
 // because a half-applied settings file is harder to diagnose than defaults.
-bool parse_settings(std::string_view text, Settings& out, std::string& error);
+bool parse_settings(std::string_view text, Settings &out, std::string &error);
 
 enum class Command {
     None,
@@ -58,18 +58,20 @@ struct LogEntry {
 
 struct AppState {
     Settings settings;
-    float dpi_scale = 1.0f;        // monitor content scale, separate from user zoom
+    float dpi_scale = 1.0f; // monitor content scale, separate from user zoom
 
     // One-shot requests the interface consumes on its next frame.
     bool about_requested = false;
     bool reset_layout_requested = false;
     bool quit_requested = false;
 
-    std::string error;             // shown in a modal until dismissed
-    std::string status;            // one line in the status bar
+    std::string error;  // shown in a modal until dismissed
+    std::string status; // one line in the status bar
     std::vector<LogEntry> log;
     std::vector<Tab> tabs;
     std::vector<HostAccount> accounts;
+    bool vault_exists = false, vault_unlocked = false, vault_requested = false;
+    std::string vault_password;
     std::vector<std::string> recent;
     int active = -1;
     bool busy = false, browse = false, show_activity = false;
@@ -77,15 +79,16 @@ struct AppState {
     std::optional<Action> dialog;
     std::string dialog_title, input, extra, user, secret;
     std::string open_folder;
-    bool focus_dialog = false;
-    Tab* tab() { return active >= 0 && active < static_cast<int>(tabs.size()) ? &tabs[active] : nullptr; }
+    bool focus_dialog = false, search_open = false, confirm_exit = false, discard_on_exit = false;
+    std::string search;
+    Tab *tab() { return active >= 0 && active < static_cast<int>(tabs.size()) ? &tabs[active] : nullptr; }
 };
 
-void apply(AppState& state, Command command);
-void set_theme(AppState& state, int theme, int theme_count);
-void add_log(AppState& state, LogEntry::Level level, std::string text);
+void apply(AppState &state, Command command);
+void set_theme(AppState &state, int theme, int theme_count);
+void add_log(AppState &state, LogEntry::Level level, std::string text);
 
 // Oldest entries are dropped beyond this so a chatty session cannot grow without bound.
 constexpr size_t kLogLimit = 500;
 
-}
+} // namespace tpl::app

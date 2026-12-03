@@ -22,80 +22,114 @@
 #ifdef TPL_TESTING
 #include "imgui_test_engine/imgui_te_engine.h"
 #include "imgui_test_engine/imgui_te_exporters.h"
-void register_app_tests(ImGuiTestEngine* engine, tpl::app::AppState& state);
-void capture_test_frame(SDL_Renderer* renderer);
+void register_app_tests(ImGuiTestEngine *engine, tpl::app::AppState &state);
+void capture_test_frame(SDL_Renderer *renderer);
 #endif
 
 namespace tpl::platform {
 
-std::filesystem::path path_from_utf8(const std::string& text) { return std::filesystem::path(std::u8string(text.begin(), text.end())); }
+bool open_browser(const std::string &url, std::string &error) {
+    if (!url.starts_with("https://")) {
+        error = "A secure browser URL is required.";
+        return false;
+    }
+    if (SDL_OpenURL(url.c_str()))
+        return true;
+    error = SDL_GetError();
+    return false;
+}
 
-std::string path_to_utf8(const std::filesystem::path& path) {
+std::filesystem::path path_from_utf8(const std::string &text) {
+    return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string path_to_utf8(const std::filesystem::path &path) {
     const auto value = path.u8string();
     return std::string(value.begin(), value.end());
 }
 
-bool read_file(const std::filesystem::path& path, std::string& content, std::string& error) {
+bool read_file(const std::filesystem::path &path, std::string &content, std::string &error) {
     std::ifstream stream(path, std::ios::binary);
-    if (!stream) { error = "Could not open " + path_to_utf8(path.filename()) + "."; return false; }
+    if (!stream) {
+        error = "Could not open " + path_to_utf8(path.filename()) + ".";
+        return false;
+    }
     std::ostringstream buffer;
     buffer << stream.rdbuf();
     content = buffer.str();
     return true;
 }
 
-bool write_file(const std::filesystem::path& path, const std::string& content, std::string& error) {
+bool write_file(const std::filesystem::path &path, const std::string &content, std::string &error) {
     auto temporary = path;
     temporary += ".tmp";
     {
         std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
         stream.write(content.data(), static_cast<std::streamsize>(content.size()));
         stream.close();
-        if (!stream) { error = "Could not write " + path_to_utf8(path.filename()) + ". Check that the folder is writable."; return false; }
+        if (!stream) {
+            error = "Could not write " + path_to_utf8(path.filename()) + ". Check that the folder is writable.";
+            return false;
+        }
     }
     std::error_code failed;
     std::filesystem::rename(temporary, path, failed);
-    if (failed) { error = "Could not replace " + path_to_utf8(path.filename()) + ": " + failed.message(); return false; }
+    if (failed) {
+        error = "Could not replace " + path_to_utf8(path.filename()) + ": " + failed.message();
+        return false;
+    }
     return true;
 }
 
 namespace {
 
-constexpr const char* kSettingsFile = "settings.ini";
-constexpr const char* kLayoutFile = "layout.ini";
+constexpr const char *kSettingsFile = "settings.ini";
+constexpr const char *kLayoutFile = "layout.ini";
 
 // Fonts are read into memory by stream rather than handed to ImGui as a
 // path, so the portable folder may sit under a non-ASCII directory.
-ImFont* add_font(const std::filesystem::path& file, float size, bool merge_icons) {
+ImFont *add_font(const std::filesystem::path &file, float size, bool merge_icons) {
     std::ifstream stream(file, std::ios::binary | std::ios::ate);
-    if (!stream) return nullptr;
+    if (!stream)
+        return nullptr;
     const auto length = stream.tellg();
-    if (length <= 0 || length > 16 * 1024 * 1024) return nullptr;
-    void* data = IM_ALLOC(static_cast<size_t>(length));
+    if (length <= 0 || length > 16 * 1024 * 1024)
+        return nullptr;
+    void *data = IM_ALLOC(static_cast<size_t>(length));
     stream.seekg(0);
-    stream.read(static_cast<char*>(data), length);
-    if (!stream) { IM_FREE(data); return nullptr; }
+    stream.read(static_cast<char *>(data), length);
+    if (!stream) {
+        IM_FREE(data);
+        return nullptr;
+    }
     ImFontConfig config;
     config.MergeMode = merge_icons;
     config.PixelSnapH = true;
     static const ImWchar icon_ranges[] = {0xe000, 0xf8ff, 0};
     // Material glyphs sit high against Open Sans; nudge them onto the text baseline.
-    if (merge_icons) { config.GlyphMinAdvanceX = size; config.GlyphOffset.y = size * 0.19f; }
-    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, static_cast<int>(length), size, &config, merge_icons ? icon_ranges : nullptr);
+    if (merge_icons) {
+        config.GlyphMinAdvanceX = size;
+        config.GlyphOffset.y = size * 0.19f;
+    }
+    return ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, static_cast<int>(length), size, &config,
+                                                      merge_icons ? icon_ranges : nullptr);
 }
 
-bool load_fonts(const std::filesystem::path& base) {
+bool load_fonts(const std::filesystem::path &base) {
     const auto dir = base / "assets" / "fonts";
     const auto icons = dir / "MaterialIcons-Regular.ttf";
     ui::Fonts fonts;
     // Icons are merged into every proportional face so any label can carry one.
     fonts.regular = add_font(dir / "OpenSans-Regular.ttf", 16.0f, false);
-    if (!fonts.regular || !add_font(icons, 16.0f, true)) return false;
+    if (!fonts.regular || !add_font(icons, 16.0f, true))
+        return false;
     fonts.bold = add_font(dir / "OpenSans-SemiBold.ttf", 16.0f, false);
-    if (!fonts.bold || !add_font(icons, 16.0f, true)) return false;
+    if (!fonts.bold || !add_font(icons, 16.0f, true))
+        return false;
     fonts.italic = add_font(dir / "OpenSans-Italic.ttf", 16.0f, false);
     fonts.mono = add_font(dir / "FiraCode-Regular.ttf", 16.0f, false);
-    if (!fonts.italic || !fonts.mono || !add_font(icons, 16.0f, true)) return false;
+    if (!fonts.italic || !fonts.mono || !add_font(icons, 16.0f, true))
+        return false;
     ImGui::GetIO().FontDefault = fonts.regular;
     ui::set_fonts(fonts);
     return true;
@@ -104,8 +138,8 @@ bool load_fonts(const std::filesystem::path& base) {
 struct Desktop {
     app::AppState state;
     Session session;
-    SDL_Window* window = nullptr;
-    SDL_Renderer* renderer = nullptr;
+    SDL_Window *window = nullptr;
+    SDL_Renderer *renderer = nullptr;
     bool testing = false;
     int smoke_frames = 0;
     int frames = 0;
@@ -116,37 +150,42 @@ struct Desktop {
     std::string layout_path;
     app::Settings saved;
 #ifdef TPL_TESTING
-    ImGuiTestEngine* engine = nullptr;
+    ImGuiTestEngine *engine = nullptr;
 #endif
 
-    bool init(int argc, char** argv);
+    bool init(int argc, char **argv);
     bool frame();
     void persist(bool force);
     int shutdown();
-    void fail(const char* title, const std::string& message);
+    void fail(const char *title, const std::string &message);
 };
 
-void Desktop::fail(const char* title, const std::string& message) {
+void Desktop::fail(const char *title, const std::string &message) {
     std::fprintf(stderr, "%s: %s\n", title, message.c_str());
-    if (!testing && !smoke_frames) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message.c_str(), window);
+    if (!testing && !smoke_frames)
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message.c_str(), window);
 }
 
-bool Desktop::init(int argc, char** argv) {
+bool Desktop::init(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         // A few frames then exit: proves the staged folder starts on a clean machine.
-        if (arg == "--smoke") smoke_frames = 10;
+        if (arg == "--smoke")
+            smoke_frames = 10;
     }
 #ifdef TPL_TESTING
     testing = true;
 #endif
-    if (!SDL_Init(SDL_INIT_VIDEO)) { fail(APP_DISPLAY_NAME, SDL_GetError()); return false; }
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        fail(APP_DISPLAY_NAME, SDL_GetError());
+        return false;
+    }
     base = executable_directory();
-    session.init(state,base,!testing && !smoke_frames);
-    if(!testing && argc==2 && argv[1][0]!='-') {
+    session.init(state, base, !testing && !smoke_frames);
+    if (!testing && argc == 2 && argv[1][0] != '-') {
         app::Request request;
-        request.root=argv[1];
-        state.pending=std::move(request);
+        request.root = argv[1];
+        state.pending = std::move(request);
     }
 
     // Tests always start from defaults so a developer's own settings cannot
@@ -160,42 +199,59 @@ bool Desktop::init(int argc, char** argv) {
     saved = state.settings;
 
     state.dpi_scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
-    if (state.dpi_scale <= 0) state.dpi_scale = 1;
+    if (state.dpi_scale <= 0)
+        state.dpi_scale = 1;
     const auto px = [&](int value) { return static_cast<int>(static_cast<float>(value) * state.dpi_scale); };
-    window = SDL_CreateWindow(APP_DISPLAY_NAME, px(1280), px(800), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
-    if (!window) { fail(APP_DISPLAY_NAME, SDL_GetError()); SDL_Quit(); return false; }
+    window = SDL_CreateWindow(APP_DISPLAY_NAME, px(1280), px(800),
+                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
+    if (!window) {
+        fail(APP_DISPLAY_NAME, SDL_GetError());
+        SDL_Quit();
+        return false;
+    }
     host::decorate_window(window);
     SDL_SetWindowMinimumSize(window, 720, 480);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     renderer = SDL_CreateRenderer(window, nullptr);
-    if (!renderer) { fail(APP_DISPLAY_NAME, SDL_GetError()); SDL_DestroyWindow(window); SDL_Quit(); return false; }
+    if (!renderer) {
+        fail(APP_DISPLAY_NAME, SDL_GetError());
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return false;
+    }
     // Tests run unthrottled; vsync would make the suite take as long as a person.
     SDL_SetRenderVSync(renderer, testing ? 0 : 1);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-    ImGuiIO& io = ImGui::GetIO();
+    ImGuiIO &io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
     // ImGui would otherwise write imgui.ini into the working directory.
     io.IniFilename = nullptr;
     layout_path = path_to_utf8(base / kLayoutFile);
-    if (!testing) ImGui::LoadIniSettingsFromDisk(layout_path.c_str());
+    if (!testing)
+        ImGui::LoadIniSettingsFromDisk(layout_path.c_str());
     if (!load_fonts(base)) {
-        fail(APP_DISPLAY_NAME, "Fonts are missing from " + path_to_utf8(base / "assets" / "fonts") + ". Keep the assets folder beside the executable.");
-        ImGui::DestroyContext(); SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit();
+        fail(APP_DISPLAY_NAME, "Fonts are missing from " + path_to_utf8(base / "assets" / "fonts") +
+                                   ". Keep the assets folder beside the executable.");
+        ImGui::DestroyContext();
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
         return false;
     }
     ui::apply_appearance_now(state.settings.theme, state.settings.ui_scale, state.dpi_scale);
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
-    app::add_log(state, app::LogEntry::Level::Info, std::string(APP_DISPLAY_NAME) + " " + APP_VERSION + " started");
+    app::add_log(state, app::LogEntry::Level::Info,
+                 std::string(APP_DISPLAY_NAME) + " " + APP_VERSION + " started");
     app::add_log(state, app::LogEntry::Level::Info, "Running from " + path_to_utf8(base));
     state.status = "Ready";
     SDL_ShowWindow(window);
 
 #ifdef TPL_TESTING
     engine = ImGuiTestEngine_CreateContext();
-    auto& test_io = ImGuiTestEngine_GetIO(engine);
+    auto &test_io = ImGuiTestEngine_GetIO(engine);
     test_io.ConfigRunSpeed = ImGuiTestRunSpeed_Fast;
     test_io.ConfigVerboseLevel = ImGuiTestVerboseLevel_Info;
     test_io.ConfigVerboseLevelOnError = ImGuiTestVerboseLevel_Debug;
@@ -216,8 +272,9 @@ bool Desktop::init(int argc, char** argv) {
 }
 
 void Desktop::persist(bool force) {
-    if (testing || smoke_frames) return;
-    ImGuiIO& io = ImGui::GetIO();
+    if (testing || smoke_frames)
+        return;
+    ImGuiIO &io = ImGui::GetIO();
     if (io.WantSaveIniSettings || force) {
         ImGui::SaveIniSettingsToDisk(layout_path.c_str());
         io.WantSaveIniSettings = false;
@@ -235,26 +292,33 @@ bool Desktop::frame() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
-        if(event.type==SDL_EVENT_USER && event.user.code==0x4753 && event.user.data1) {
-            if(state.dialog) state.input=static_cast<const char*>(event.user.data1);
+        if (event.type == SDL_EVENT_USER && event.user.code == 0x4753 && event.user.data1) {
+            if (state.dialog)
+                state.input = static_cast<const char *>(event.user.data1);
             SDL_free(event.user.data1);
         }
-        if(event.type==SDL_EVENT_DROP_FILE && event.drop.data && !state.busy) {
+        if (event.type == SDL_EVENT_DROP_FILE && event.drop.data && !state.busy) {
             app::Request request;
-            request.root=event.drop.data;
-            state.pending=std::move(request);
+            request.root = event.drop.data;
+            state.pending = std::move(request);
         }
-        if(event.type==SDL_EVENT_WINDOW_FOCUS_GAINED && state.tab() && !state.busy && !state.dialog && !testing) {
-            app::Request request;request.root=state.tab()->repo.root;request.depth=state.tab()->depth;
-            state.pending=std::move(request);
+        if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && state.tab() && !state.busy && !state.dialog &&
+            !testing) {
+            app::Request request;
+            request.root = state.tab()->repo.root;
+            request.depth = state.tab()->depth;
+            state.pending = std::move(request);
         }
-        if (event.type == SDL_EVENT_QUIT) state.quit_requested = true;
-        if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window)) state.quit_requested = true;
-        if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) state.dpi_scale = SDL_GetWindowDisplayScale(window);
+        if (event.type == SDL_EVENT_QUIT)
+            state.quit_requested = true;
+        if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))
+            state.quit_requested = true;
+        if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
+            state.dpi_scale = SDL_GetWindowDisplayScale(window);
     }
     // Theme and scale changes requested during the last frame land here,
     // between frames, where replacing the style is safe.
-    session.tick(state,window);
+    session.tick(state, window);
     ui::pump_appearance(state.settings.theme, state.settings.ui_scale, state.dpi_scale);
     if (title_bar_theme != ui::current_theme()) {
         title_bar_theme = ui::current_theme();
@@ -265,7 +329,7 @@ bool Desktop::frame() {
     ImGui::NewFrame();
     ui::draw_workspace(state);
     ImGui::Render();
-    const ImGuiIO& io = ImGui::GetIO();
+    const ImGuiIO &io = ImGui::GetIO();
     SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
     const ImVec4 clear = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
     SDL_SetRenderDrawColorFloat(renderer, clear.x, clear.y, clear.z, 1.0f);
@@ -297,8 +361,15 @@ bool Desktop::frame() {
     }
     persist(false);
     // A minimized window still pumps events but has nothing worth drawing at 60 Hz.
-    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_Delay(30);
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
+        SDL_Delay(30);
     // Under test, Exit is checked through state; the binary ends when the queue drains.
+    if (!testing && !state.discard_on_exit && state.quit_requested &&
+        std::any_of(state.tabs.begin(), state.tabs.end(),
+                    [](auto &t) { return t.editor_text != t.editor_saved; })) {
+        state.quit_requested = false;
+        state.confirm_exit = true;
+    }
     return testing || !state.quit_requested;
 }
 
@@ -321,13 +392,15 @@ int Desktop::shutdown() {
 
 } // namespace
 
-int run(int argc, char** argv) {
+int run(int argc, char **argv) {
     SDL_SetMainReady();
     SDL_SetAppMetadata(APP_DISPLAY_NAME, APP_VERSION, nullptr);
     Desktop desktop;
-    if (!desktop.init(argc, argv)) return 1;
-    while (desktop.frame()) {}
+    if (!desktop.init(argc, argv))
+        return 1;
+    while (desktop.frame()) {
+    }
     return desktop.shutdown();
 }
 
-}
+} // namespace tpl::platform

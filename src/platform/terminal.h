@@ -5,10 +5,11 @@ namespace tpl::platform {
 class Terminal {
     struct Impl;
     std::unique_ptr<Impl> impl;
-public:
+
+  public:
     Terminal();
     ~Terminal();
-    bool start(const app::Tab& tab,std::string& error);
-    bool pump(app::Tab& tab);
+    bool start(const app::Tab &tab, std::string &error);
+    bool pump(app::Tab &tab);
 };
-}
+} // namespace tpl::platform
