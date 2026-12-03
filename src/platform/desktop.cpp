@@ -86,6 +86,14 @@ namespace {
 constexpr const char *kSettingsFile = "settings.ini";
 constexpr const char *kLayoutFile = "layout.ini";
 
+float window_content_scale(SDL_Window *window) {
+    // ImGui uses logical window coordinates and its SDL backend scales the
+    // framebuffer separately. Exclude pixel density to avoid doubling Retina UI.
+    const float display_scale = SDL_GetWindowDisplayScale(window);
+    const float pixel_density = SDL_GetWindowPixelDensity(window);
+    return display_scale > 0 && pixel_density > 0 ? display_scale / pixel_density : 1.0f;
+}
+
 // Fonts are read into memory by stream rather than handed to ImGui as a
 // path, so the portable folder may sit under a non-ASCII directory.
 ImFont *add_font(const std::filesystem::path &file, float size, bool merge_icons) {
@@ -210,6 +218,7 @@ bool Desktop::init(int argc, char **argv) {
         SDL_Quit();
         return false;
     }
+    state.dpi_scale = window_content_scale(window);
     SDL_SetWindowMinimumSize(window, 720, 480);
     SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     renderer = SDL_CreateRenderer(window, nullptr);
@@ -328,7 +337,7 @@ bool Desktop::frame() {
         if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))
             state.quit_requested = true;
         if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
-            state.dpi_scale = SDL_GetWindowDisplayScale(window);
+            state.dpi_scale = window_content_scale(window);
     }
     // Theme and scale changes requested during the last frame land here,
     // between frames, where replacing the style is safe.
