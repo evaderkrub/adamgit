@@ -2,19 +2,24 @@
 # Visual Studio developer shell itself, so no "x64 Native Tools" prompt is needed.
 param([ValidateSet('release','debug')][string]$Configuration = 'release', [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
-$vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-$installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-if (-not $installation) { throw 'Visual Studio C++ build tools are required.' }
-$dev = Join-Path $installation 'Common7/Tools/Launch-VsDevShell.ps1'
-& $dev -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+$preset = $Configuration
+if ($env:OS -eq 'Windows_NT') {
+    $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+    $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $installation) { throw 'Visual Studio C++ build tools are required.' }
+    $dev = Join-Path $installation 'Common7/Tools/Launch-VsDevShell.ps1'
+    & $dev -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+} else {
+    $preset = "$Configuration-unix"
+}
 Push-Location $PSScriptRoot
 try {
-    cmake --preset $Configuration
+    cmake --preset $preset
     if ($LASTEXITCODE) { throw 'CMake configuration failed.' }
-    cmake --build --preset $Configuration --parallel
+    cmake --build --preset $preset --parallel
     if ($LASTEXITCODE) { throw 'Build failed.' }
     if (-not $SkipTests) {
-        ctest --preset $Configuration
+        ctest --preset $preset
         if ($LASTEXITCODE) { throw 'Tests failed.' }
     }
 } finally { Pop-Location }

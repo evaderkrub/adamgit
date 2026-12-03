@@ -11,3 +11,9 @@
 SDL3, Dear ImGui and the Dear ImGui Test Engine are fetched at configure time;
 their licenses are in `licenses/`. The test engine is linked only into the
 separate `ui_tests` binary, never into the application that is staged.
+
+The staged license directory also includes notices for libgit2 and its bundled
+components, libssh2, libcurl, nlohmann/json, libvterm and ImGuiColorTextEdit.
+The `openpgp/` subdirectory contains the license files distributed with the
+locked rPGP dependency tree. GitSlop uses these libraries for Git storage,
+network transport, the code editor, terminal emulation and commit signing.

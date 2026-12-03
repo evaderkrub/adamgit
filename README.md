@@ -1,125 +1,61 @@
-# C++ App Template
+# GitSlop
 
-![The template's docked workspace in the Ember Dark theme](docs/screenshot.png)
+GitSlop is a native desktop Git client. Open a working tree, inspect how branches diverged, review a patch, stage individual lines and commit from one docked workspace. This C++20 port is based on [Rising Edge Systems’ GitSlop](https://github.com/Rising-Edge-Systems/gitslop/tree/7dba1170c70fabb91ec24c294cd757636493c448) and the [native SDL3 and Dear ImGui template](https://github.com/evaderkrub/davecpptemplate).
 
-A blank native desktop application to start new tools from: C++20, SDL3 for the
-window and input, and Dear ImGui (docking branch) for the interface. It opens a
-docked workspace with a Home page, an Inspector and a Log, a menu bar and a
-status bar, five themes, interface scaling and a modal About box. There is no
-real functionality yet; that is the point. Replace the panels with your own.
+![GitSlop showing a repository graph and commit patch](docs/screenshot.png)
 
-The build is portable: one folder holding the executable and its assets, with
-SDL3, Dear ImGui and the C runtime linked statically. Copy the folder to another
-Windows machine and run it; no redistributable or installer is needed.
+## Using the client
 
-## What is already wired up
+- **Open a repository** with Ctrl+O, drop a folder onto the window, choose a recent working tree, or pass an absolute repository path on the command line. The welcome screen also offers Create and Clone. Ctrl+Tab switches open repositories.
+- **Explore history** by selecting a commit or branch. Ctrl-click a second commit to compare snapshots. Filter by SHA, message, author, date or path. Load more history at the bottom of the graph. Ctrl+K searches actions, commits and files.
+- **Review changes** in the Changes and Patch panels. Stage or unstage a file with its row button. Select an added or removed line in a unified patch to stage the line or its entire hunk. Split view aligns additions and deletions. Right-click a working file for discard, ignore and edit actions.
+- **Edit a file** from Files or Patch. The native editor supports syntax highlighting, undo, find and replace. Ctrl+S saves. Blame shows the author, revision and source for each committed line.
+- **Manage branches and remotes** through Repository and the toolbar. Create and switch branches, manage tags, set tracking, fetch, pull and push. Local, HTTPS and SSH remotes use the linked Git library. SSH uses an existing agent and trusted host keys.
+- **Integrate changes** through History. Merge, rebase, cherry-pick, revert, amend and reset operate on the active repository. Interactive rebase can reorder, reword, squash, fix up or drop a linear series. A conflicting interactive plan leaves the original branch tip in place. The file editor supports per-region conflict resolution. Ordinary rebases can stop, continue and abort.
+- **Work with multiple checkouts** through Repository → Worktrees and Submodules. The sidebar opens registered worktrees and initialized submodules as repository tabs. Stashes can be applied, popped or dropped from the sidebar.
+- **Sign commits** through Repository → Commit signing. Select an exported binary or ASCII-armored OpenPGP secret key and enter its passphrase for the session. GitSlop signs inside the executable and honors the repository’s `commit.gpgsign` setting. The app keeps signing credentials in memory.
+- **Use GitHub or GitLab** through Issues & reviews. Choose a remote, load issues or pull/merge requests, read details and create new entries. Public repositories support anonymous reads. The Account section accepts access tokens or device-flow OAuth. Self-hosted services need the corresponding API selection and a registered, device-flow-enabled client ID. Optional encrypted account storage uses a vault password.
+- **Open a terminal** with the Terminal toolbar button or Ctrl+`. The shell starts in the active working tree. Commands available inside it depend on that machine’s shell environment.
+- **Adjust the workspace** through View. Panels dock and resize. Five themes and 70–200% interface scaling are available. Ctrl+=, Ctrl+− and Ctrl+0 adjust zoom. F1 opens the modal About box.
 
-- **Docking workspace** with a default layout, saved to `layout.ini` beside the
-  executable. *View > Reset layout* rebuilds it.
-- **Themes**: Ember Dark, Slate Dark, Light, Midnight and Nord. Each is 17
-  semantic color tokens; every ImGui color and the widget palette are derived
-  from them (`src/ui/theme.cpp`). The Windows title bar follows the theme.
-- **Interface scaling** from 70% to 200%: *View > Interface scale*, the
-  Inspector's slider, Ctrl+= / Ctrl+- / Ctrl+0, or Ctrl+mouse wheel. Fonts are
-  re-rasterised at the new size, so text stays sharp. Monitor DPI is applied
-  separately and on top.
-- **Settings** (theme, scale, panel visibility) in `settings.ini` beside the
-  executable, written as soon as they change. A malformed file is reported in a
-  modal and replaced with defaults rather than half-applied.
-- **Modal dialogs**: About (Help > About, F1) and a general error modal driven
-  by `AppState::error`.
-- **Fonts and icons**: Open Sans, Fira Code and Material Icons, with icons
-  merged into the proportional faces so any label can carry one.
-- **Tests**: console model tests, a smoke run of the staged app, and end-to-end
-  tests that drive the real interface through the Dear ImGui Test Engine.
+The library-backed Git operations do not invoke command-line Git hooks or external filter programs. Git LFS filters, hardware-key signing and an automatic native application updater are outside the current implementation.
 
-## Building
+## Build and run
 
-Requires Visual Studio 2022 or later with the C++ workload (MSVC, CMake 3.24+
-and Ninja ship with it) and an internet connection for the first configure.
+Use CMake 3.24 or newer, Ninja, a C++20 compiler, and a native Rust/Cargo toolchain for the statically linked OpenPGP dependency. The Windows build has been exercised with the Visual Studio C++ workload and Rust 1.95 for the MSVC target. The first build downloads pinned source dependencies and the packages in `cmake/openpgp/Cargo.lock`.
 
 ```powershell
-./build.ps1              # configure, build, run all tests (Release)
-./build.ps1 -SkipTests
+./build.ps1
 ./build.ps1 debug
 ```
 
-`build.ps1` enters the Visual Studio developer shell itself. From a developer
-prompt you can also use the presets directly:
+On Windows the script selects the x64 Visual Studio toolchain. It configures the application, builds it and runs CTest. The Release folder is `C:/buildfiles/<project-folder>/release/portable/gitslop/`. Copy the **entire folder** to another Windows x64 machine and run `gitslop.exe`. Git, Node.js, Rust, SDL and a Visual C++ redistributable are unnecessary on the destination. The integrated terminal uses Windows’ pseudoconsole facility.
 
-```powershell
-cmake --preset release
-cmake --build --preset release
-ctest --preset release
+Linux and macOS have separate host presets. Install the native SDL build prerequisites and OpenSSL development files with static libraries. Use an architecture-matched Rust toolchain.
+
+```sh
+cmake --preset release-unix
+cmake --build --preset release-unix
+ctest --preset release-unix
 ```
 
-Build output goes to `C:/buildfiles/<folder name>/<config>`. The application is
-staged in `portable/davecpptemplate/` inside that directory:
+These presets stage `gitslop` under `~/buildfiles/<project-folder>/release/portable/gitslop/`. Windows, Linux and macOS each require their own build.
 
-```
-portable/davecpptemplate/
-  davecpptemplate.exe
-  README.md
-  assets/fonts/      Open Sans, Fira Code, Material Icons
-  assets/licenses/   upstream licenses
-```
-
-Every runtime path is resolved from the executable's own directory, never the
-working directory, so the folder works from a shortcut or another drive.
+The executable locates fonts, settings, docking layout, recent repositories and the optional account vault relative to its own folder. Use a writable location to retain preferences. Repository operations always target the selected working tree.
 
 ## Tests
 
-| Test | What it proves |
+| CTest entry | Coverage |
 | --- | --- |
-| `model` | `tests/model_tests.cpp`: scale rules, settings parsing and round-trip, commands, log limit. No window. |
-| `smoke` | The staged executable starts from its own folder, renders ten frames and exits cleanly. |
-| `ui_end_to_end` | `tests/ui_tests.cpp`: the real app with the test engine linked in. Panels dock, buttons update state, About is modal, scaling and themes apply to the live style, panels toggle, errors show modally, Exit is requested. Runs from a different working directory on purpose. |
+| `model` | Settings, scaling limits, commands and activity history |
+| `repository` | Temporary working trees and a bare remote, partial staging, commits, merge, rebase replay, clone, fetch, push, pull with auto-stash, worktrees, submodules and account-vault integrity |
+| `smoke` | Starts the staged app from another working directory and renders ten frames |
+| `ui_end_to_end` | Dear ImGui Test Engine drives the real repository opener, staging and commit controls, patch viewer, editor, terminal, modal dialogs, themes and scaling |
 
-Set `APP_TEST_SCREENSHOTS` to a folder before running `ui_tests.exe` to save a
-BMP of each key screen for review.
+Set `APP_TEST_SCREENSHOTS` to an output directory to capture the UI tests. `repository_tests --public-api` makes an optional read-only GitHub API request. The default suite uses local fixtures.
 
-## Layout
+## Source layout
 
-```
-CMakeLists.txt          project name, display name, version, pinned dependencies
-src/main.cpp            entry point, nothing else
-src/app_info.h.in       names and version, generated into the build directory
-src/app/                application state and logic, no ImGui calls
-src/ui/                 everything that draws: workspace, theme
-src/platform/           frame loop, files, Windows-specific window touches
-assets/                 fonts, icons, licenses
-tests/                  console and end-to-end test binaries
-tools/make_icon.ps1     regenerates assets/icons/app.ico
-```
+`src/main.cpp` contains the entry point. `src/app/` holds the application model. `src/ui/` draws and handles widgets. `src/platform/` implements repository, hosting, terminal and filesystem services. The small C ABI bridge in `cmake/openpgp/` connects C++ to rPGP. The app links SDL3, Dear ImGui, libgit2, libssh2, libcurl, libvterm, the editor and the signing library statically.
 
-Conventions: `/W4 /permissive-` with warnings treated as real; drawing code
-reads application state but does not own it; no exceptions cross module
-boundaries (failures come back as `bool` plus an error string); comments say
-why, not what.
-
-## Starting a new app from this template
-
-1. Copy the repository (or use it as a GitHub template) into a new folder.
-2. In `CMakeLists.txt` change `project(davecpptemplate ...)` and
-   `APP_DISPLAY_NAME`. The executable, staged folder, window title, About box
-   and file properties all follow.
-3. Optionally recolor the icon in `tools/make_icon.ps1` and run it.
-4. Put your state in `src/app/`, your panels in `src/ui/`, and add them to the
-   default dock layout in `build_default_layout()` (`src/ui/workspace.cpp`).
-5. Add model tests for the state and UI tests for the panels.
-
-## Dependencies
-
-Fetched by CMake at pinned commits and linked statically:
-
-- [SDL 3.2](https://github.com/libsdl-org/SDL) (zlib license)
-- [Dear ImGui 1.92, docking](https://github.com/ocornut/imgui) (MIT)
-- [Dear ImGui Test Engine](https://github.com/ocornut/imgui_test_engine), test binary only (see its license)
-
-Bundled fonts and icons are listed with their licenses in `assets/NOTICE.md`.
-
-## License
-
-MIT, see [LICENSE](LICENSE). Third-party components keep their own licenses
-(`assets/licenses/`). Note that the Dear ImGui Test Engine, used only by the
-test binary, has its own license with conditions for commercial use.
+License and third-party notices ship with the application. The separate UI test binary uses the Dear ImGui Test Engine under its own license.

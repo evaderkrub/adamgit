@@ -89,7 +89,9 @@ set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_LIBCURL_DOCS OFF CACHE BOOL "" FORCE)
 set(BUILD_MISC_DOCS OFF CACHE BOOL "" FORCE)
 set(ENABLE_CURL_MANUAL OFF CACHE BOOL "" FORCE)
-set(HTTP_ONLY ON CACHE BOOL "" FORCE)
+foreach(protocol DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMB SMTP TELNET TFTP WS)
+  set(CURL_DISABLE_${protocol} ON CACHE BOOL "" FORCE)
+endforeach()
 set(CURL_USE_LIBPSL OFF CACHE BOOL "" FORCE)
 set(CURL_USE_LIBSSH2 OFF CACHE BOOL "" FORCE)
 set(CURL_USE_LIBSSH OFF CACHE BOOL "" FORCE)
@@ -163,9 +165,15 @@ add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} ${APP_RESOURCE})
 target_link_libraries(${PROJECT_NAME} PRIVATE app_core app_imgui ${HOST_LIBRARIES})
 target_include_directories(${PROJECT_NAME} PRIVATE assets/icons)
 app_warnings(${PROJECT_NAME})
+set_property(TARGET ${PROJECT_NAME} APPEND PROPERTY LINK_DEPENDS
+  "${CMAKE_SOURCE_DIR}/README.md" "${CMAKE_SOURCE_DIR}/assets/NOTICE.md" "${CMAKE_SOURCE_DIR}/docs/screenshot.png")
 # Everything the app needs at runtime is staged into this one folder.
 set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STAGE_DIR}")
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/docs"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/docs/screenshot.png" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/docs/screenshot.png"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/LICENSE"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/assets/NOTICE.md" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/NOTICE.md"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
   COMMAND ${CMAKE_COMMAND} "-DCARGO=${CARGO}" "-DMANIFEST=${pgp_manifest}" "-DDEST=$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/openpgp" -P "${CMAKE_SOURCE_DIR}/cmake/StageCryptoLicenses.cmake"
