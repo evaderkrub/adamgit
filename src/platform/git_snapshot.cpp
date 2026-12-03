@@ -26,7 +26,7 @@ std::string date(git_time_t timestamp, int offset) {
     return buf;
 }
 }
-void snapshot(git_repository* r, int depth, app::Snapshot& s) {
+void snapshot(git_repository* r, const app::Request& q, app::Snapshot& s) {
     if (git_repository_is_bare(r)) throw std::runtime_error("Open a repository with a working tree.");
     s.root = git_repository_workdir(r);
     auto path=git::utf8path(s.root);
@@ -72,6 +72,23 @@ void snapshot(git_repository* r, int depth, app::Snapshot& s) {
         add(e->head_to_index,true);
         add(e->index_to_workdir,false);
     }
+    for(bool staged:{false,true}) {
+        if(std::none_of(s.changes.begin(),s.changes.end(),[&](auto& c){return c.staged==staged;}))continue;
+        git_diff_options opts_diff=GIT_DIFF_OPTIONS_INIT;
+        opts_diff.flags=GIT_DIFF_INCLUDE_UNTRACKED|GIT_DIFF_RECURSE_UNTRACKED_DIRS|GIT_DIFF_SHOW_UNTRACKED_CONTENT;
+        Diff d;
+        if(staged){auto base=tree(r,"HEAD");check(git_diff_tree_to_index(d.out(),r,base,nullptr,&opts_diff));}
+        else check(git_diff_index_to_workdir(d.out(),r,nullptr,&opts_diff));
+        std::map<std::string,app::Change*> entries;
+        for(auto& change:s.changes)if(change.staged==staged)entries[change.path]=&change;
+        for(size_t i=0;i<git_diff_num_deltas(d);++i) {
+            const auto* delta=git_diff_get_delta(d,i);
+            auto it=entries.find(str(delta->new_file.path));if(it==entries.end())continue;
+            Handle<git_patch,git_patch_free> patch;
+            check(git_patch_from_diff(patch.out(),d,i));size_t context=0;
+            if(patch)check(git_patch_line_stats(&context,&it->second->added,&it->second->removed,patch));
+        }
+    }
     Handle<git_revwalk,git_revwalk_free> walk;
     check(git_revwalk_new(walk.out(),r));
     check(git_revwalk_sorting(walk,GIT_SORT_TOPOLOGICAL | GIT_SORT_TIME));
@@ -93,9 +110,17 @@ void snapshot(git_repository* r, int depth, app::Snapshot& s) {
     }
     if(rc!=GIT_ITEROVER) check(rc);
     git_oid id{};
-    while(static_cast<int>(s.history.size())<depth && (rc=git_revwalk_next(&id,walk))==0) {
+    while(static_cast<int>(s.history.size())<q.depth && (rc=git_revwalk_next(&id,walk))==0) {
         Commit c;
         check(git_commit_lookup(c.out(),r,&id));
+        if(!q.history_path.empty()) {
+            Tree current,previous;check(git_commit_tree(current.out(),c));
+            if(git_commit_parentcount(c))previous=tree(r,oid(git_commit_parent_id(c,0)));
+            git_diff_options path_opts=GIT_DIFF_OPTIONS_INIT;
+            char* pattern=const_cast<char*>(q.history_path.c_str());path_opts.pathspec={&pattern,1};
+            Diff changes;check(git_diff_tree_to_tree(changes.out(),r,previous,current,&path_opts));
+            if(!git_diff_num_deltas(changes))continue;
+        }
         app::Revision v;
         v.id=oid(&id); v.subject=str(git_commit_summary(c));
         v.author=str(git_commit_author(c)->name);
@@ -144,7 +169,7 @@ bool execute(const app::Request& q, app::Snapshot& out, std::string& error) {
         } else git::check(git_repository_open(repo.out(),q.root.c_str()));
         git::mutate(repo,q);
         app::Snapshot next;
-        git::snapshot(repo,q.depth,next);
+        git::snapshot(repo,q,next);
         out=std::move(next);
         error.clear();
         return true;

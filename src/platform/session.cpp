@@ -106,7 +106,7 @@ void Session::tick(app::AppState& s,SDL_Window* window) {
                [&](const auto& c){return c.path==it->path && c.staged==it->staged;})) it->path.clear();
             if(result.error.empty() && (!result.background || &*it==s.tab())) {
                 s.status=it->repo.name+"   /   "+it->repo.branch;
-                if(it->repo.ahead || it->repo.behind)s.status+="    ? "+std::to_string(it->repo.ahead)+"   ? "+std::to_string(it->repo.behind);
+                if(it->repo.ahead || it->repo.behind)s.status+="    ↑ "+std::to_string(it->repo.ahead)+"   ↓ "+std::to_string(it->repo.behind);
             }
             if(it->repo.behind>old_behind)app::add_log(s,app::LogEntry::Level::Info,"Incoming commits on "+it->repo.branch);
             if(result.applied && !result.background) app::add_log(s,app::LogEntry::Level::Success,s.status);
@@ -125,7 +125,24 @@ void Session::tick(app::AppState& s,SDL_Window* window) {
     }
     if(s.pending && !job.valid()) {
         auto q=std::move(*s.pending);s.pending.reset();s.busy=!q.background;q.auto_stash=s.settings.auto_stash;next_refresh=tick+10000;
-        s.status="Reading repository…";
+        if(auto* t=s.tab();t && t->repo.root==q.root) {
+            q.history_path=t->history_path;
+            if(!q.background){q.signing_key=t->signing_key;q.passphrase=t->passphrase;}
+        }
+        bool transfer=q.action==app::Action::Clone || q.action==app::Action::Fetch || q.action==app::Action::Pull || q.action==app::Action::Push || q.action==app::Action::PushTag;
+        if(transfer && q.token.empty()) {
+            std::string url=q.action==app::Action::Clone?q.value:"";
+            if(auto* t=s.tab();t && q.action!=app::Action::Clone)for(const auto& remote:t->repo.remotes)if(remote.name==q.value)url=remote.id;
+            app::HostProject project;
+            if(app::parse_remote(url,project)) {
+                const app::HostAccount* account=nullptr;
+                if(auto* t=s.tab();t && t->hosting.account>=0 && t->hosting.account<static_cast<int>(s.accounts.size())) {
+                    auto& candidate=s.accounts[t->hosting.account];if(candidate.origin==project.origin)account=&candidate;
+                }
+                if(account){q.username=account->login;q.token=account->token;q.credential_origin=account->origin;}
+            }
+        }
+        if(!q.background)s.status="Reading repository…";
         job=std::async(std::launch::async,[q=std::move(q)] {
             Result result;result.background=q.background;result.action=q.action;result.root=q.root;
             result.applied=execute(q,result.snapshot,result.error);
