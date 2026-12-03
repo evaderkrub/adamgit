@@ -3,8 +3,8 @@
 #include <vector>
 namespace tpl::app {
 struct Conflict {
-    size_t start,end;
-    std::string ours,base,theirs;
+    size_t start, end;
+    std::string ours, base, theirs;
 };
-std::vector<Conflict> conflicts(const std::string& content);
-}
+std::vector<Conflict> conflicts(const std::string &content);
+} // namespace tpl::app
