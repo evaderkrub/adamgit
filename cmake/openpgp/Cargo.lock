@@ -633,8 +633,11 @@ dependencies = [
 name = "gitslop-pgp"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm",
+ "argon2",
  "pgp",
  "rand",
+ "zeroize",
 ]
 
 [[package]]
