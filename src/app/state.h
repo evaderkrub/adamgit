@@ -68,6 +68,7 @@ struct AppState {
     std::string status;            // one line in the status bar
     std::vector<LogEntry> log;
     std::vector<Tab> tabs;
+    std::vector<HostAccount> accounts;
     std::vector<std::string> recent;
     int active = -1;
     bool busy = false, browse = false, show_activity = false;

@@ -43,6 +43,43 @@ FetchContent_MakeAvailable(gitcore)
 target_include_directories(libgit2package INTERFACE "$<BUILD_INTERFACE:${gitcore_BINARY_DIR}/include>")
 
 
+FetchContent_Declare(vterm URL https://github.com/neovim/libvterm/archive/934bc2fbf21800ac3458a499df8820ca5fb45fd3.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(vterm)
+file(GLOB VTERM_SOURCES CONFIGURE_DEPENDS "${vterm_SOURCE_DIR}/src/*.c")
+add_library(terminal_screen STATIC ${VTERM_SOURCES})
+target_include_directories(terminal_screen PUBLIC "${vterm_SOURCE_DIR}/include")
+set_target_properties(terminal_screen PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
+if(MSVC)
+  target_compile_definitions(terminal_screen PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+set(BUILD_CURL_EXE OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING_SAVED ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_LIBCURL_DOCS OFF CACHE BOOL "" FORCE)
+set(BUILD_MISC_DOCS OFF CACHE BOOL "" FORCE)
+set(ENABLE_CURL_MANUAL OFF CACHE BOOL "" FORCE)
+set(HTTP_ONLY ON CACHE BOOL "" FORCE)
+set(CURL_USE_LIBPSL OFF CACHE BOOL "" FORCE)
+set(CURL_USE_LIBSSH2 OFF CACHE BOOL "" FORCE)
+set(CURL_USE_LIBSSH OFF CACHE BOOL "" FORCE)
+set(CURL_ZLIB OFF CACHE STRING "" FORCE)
+set(CURL_BROTLI OFF CACHE STRING "" FORCE)
+set(CURL_ZSTD OFF CACHE STRING "" FORCE)
+set(USE_NGHTTP2 OFF CACHE BOOL "" FORCE)
+set(USE_LIBIDN2 OFF CACHE BOOL "" FORCE)
+if(WIN32)
+  set(CURL_USE_SCHANNEL ON CACHE BOOL "" FORCE)
+  set(CURL_USE_OPENSSL OFF CACHE BOOL "" FORCE)
+else()
+  set(OPENSSL_USE_STATIC_LIBS TRUE)
+endif()
+FetchContent_Declare(curl URL https://github.com/curl/curl/archive/3163ec065643ba20709f190111f42c3e1fe95273.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_Declare(json URL https://github.com/nlohmann/json/archive/55f93686c01528224f448c19128836e7df245f72.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(curl json)
+set(BUILD_TESTING ${BUILD_TESTING_SAVED})
+
 # One generated header carries the names to C++ and the resource compiler alike.
 configure_file(src/app_info.h.in "${CMAKE_BINARY_DIR}/generated/app_info.h" @ONLY)
 
@@ -57,11 +94,11 @@ function(app_warnings target)
 endfunction()
 
 # Application state has no window or ImGui dependency, so console tests link it alone.
-add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp
+add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp src/app/hosting.cpp src/platform/hosting.cpp
   src/platform/git_actions.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
   src/platform/git_snapshot.cpp)
 target_include_directories(app_core PUBLIC src)
-target_link_libraries(app_core PUBLIC libgit2package)
+target_link_libraries(app_core PUBLIC libgit2package CURL::libcurl nlohmann_json::nlohmann_json)
 app_warnings(app_core)
 
 set(IMGUI_SOURCES ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -77,13 +114,17 @@ function(make_imgui target)
 endfunction()
 make_imgui(app_imgui)
 
-set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/platform/session.cpp src/ui/workspace.cpp src/ui/repo_commands.cpp src/ui/repo_panels.cpp src/ui/theme.cpp)
+set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/platform/session.cpp src/platform/terminal.cpp src/ui/workspace.cpp src/ui/repo_commands.cpp src/ui/repo_panels.cpp src/ui/hosting.cpp src/ui/theme.cpp)
 if(WIN32)
   list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
-  set(HOST_LIBRARIES dwmapi)
+  set(HOST_LIBRARIES dwmapi terminal_screen)
   set(APP_RESOURCE src/platform/app.rc)
 else()
   list(APPEND DESKTOP_SOURCES src/platform/host_sdl.cpp)
+  set(HOST_LIBRARIES terminal_screen)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND HOST_LIBRARIES util)
+  endif()
 endif()
 
 set(STAGE_DIR "${CMAKE_BINARY_DIR}/portable/${PROJECT_NAME}")
@@ -96,6 +137,9 @@ set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STA
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${curl_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/curl.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${json_SOURCE_DIR}/LICENSE.MIT" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/json.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${vterm_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libvterm.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${gitcore_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libgit2.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/README.md")
 

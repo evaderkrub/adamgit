@@ -1,6 +1,9 @@
 #pragma once
 #include "app/state.h"
 #include <future>
+#include <map>
+#include "platform/terminal.h"
+#include "platform/hosting.h"
 #include <filesystem>
 struct SDL_Window;
 namespace tpl::platform {
@@ -12,6 +15,9 @@ class Session {
         bool applied = false;
     };
     std::future<Result> job;
+    std::future<HostResult> host_job;
+    std::string host_root;
+    std::map<std::string,std::unique_ptr<Terminal>> terminals;
     std::vector<std::string> saved_recent;
     std::filesystem::path base;
 public:

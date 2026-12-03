@@ -39,6 +39,47 @@ void Session::init(app::AppState& s,std::filesystem::path directory,bool persist
     }
 }
 void Session::tick(app::AppState& s,SDL_Window* window) {
+    if(host_job.valid() && host_job.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        auto result=host_job.get();
+        auto it=std::find_if(s.tabs.begin(),s.tabs.end(),[&](auto& t){return t.repo.root==host_root;});
+        if(it!=s.tabs.end()) {
+            bool open=it->hosting.open;
+            it->hosting=std::move(result.state);it->hosting.busy=false;it->hosting.open=open;
+            if(result.save_account) {
+                auto account=std::find_if(s.accounts.begin(),s.accounts.end(),[&](auto& a){
+                    return a.origin==result.account.origin && a.login==result.account.login;
+                });
+                if(account==s.accounts.end()){s.accounts.emplace_back();account=s.accounts.end()-1;}
+                *account=std::move(result.account);
+                it->hosting.account=static_cast<int>(account-s.accounts.begin());
+            }
+        }
+        if(!result.error.empty())s.error=result.error;
+    }
+    if(auto* tab=s.tab();tab && !host_job.valid()) {
+        auto& h=tab->hosting;
+        const auto now=std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        if(h.open && h.waiting && now>=h.poll_at)h.request=app::HostAction::Poll;
+        if(h.request!=app::HostAction::Idle) {
+            app::HostAccount account;
+            if(h.account>=0 && h.account<static_cast<int>(s.accounts.size()))account=s.accounts[h.account];
+            h.busy=true;host_root=tab->repo.root;
+            host_job=std::async(std::launch::async,host_request,h,std::move(account));h.request=app::HostAction::Idle;
+        }
+    }
+    std::erase_if(terminals,[&](const auto& entry){
+        return std::none_of(s.tabs.begin(),s.tabs.end(),[&](const auto& t){return t.repo.root==entry.first && t.terminal_open;});
+    });
+    for(auto& t:s.tabs) {
+        if(!t.terminal_open){t.terminal_running=false;continue;}
+        auto& shell=terminals[t.repo.root];
+        if(!shell) {
+            shell=std::make_unique<Terminal>();
+            t.terminal_running=shell->start(t,s.error);
+            if(!t.terminal_running){t.terminal_open=false;continue;}
+        }
+        if(t.terminal_running)t.terminal_running=shell->pump(t);
+    }
     if(s.browse) {
         s.browse=false;
         SDL_ShowOpenFolderDialog(folder_result,nullptr,window,nullptr,false);

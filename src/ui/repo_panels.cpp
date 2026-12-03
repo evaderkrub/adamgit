@@ -251,6 +251,40 @@ void editor(app::AppState& s,app::Tab& t) {
     }
     ImGui::PushFont(fonts().mono,0);ImGui::InputTextMultiline("##Editor",&t.editor_text,{-1,-1},ImGuiInputTextFlags_AllowTabInput);ImGui::PopFont();
 }
+void draw_terminal(app::Tab& t) {
+    ImGui::SetNextWindowSize({em(46),em(21)},ImGuiCond_FirstUseEver);
+    if(ImGui::Begin("Terminal",&t.terminal_open)) {
+        ImGui::PushFont(fonts().mono,0);
+        auto origin=ImGui::GetCursorScreenPos();
+        auto available=ImGui::GetContentRegionAvail();
+        float cw=ImGui::CalcTextSize("M").x,ch=ImGui::GetTextLineHeight();
+        t.terminal_columns=std::clamp(static_cast<int>(available.x/cw),10,300);
+        t.terminal_rows=std::clamp(static_cast<int>(available.y/ch),3,150);
+        ImGui::GetWindowDrawList()->AddText(origin,palette().text,t.terminal_output.c_str());
+        if(ImGui::IsWindowFocused() && t.terminal_running) {
+            auto& io=ImGui::GetIO();
+            ImGui::GetCurrentContext()->PlatformImeData.WantTextInput=true;
+            ImGui::GetCurrentContext()->PlatformImeData.ViewportId=ImGui::GetWindowViewport()->ID;
+            ImVec2 cursor{origin.x+t.terminal_cursor_column*cw,origin.y+(t.terminal_cursor_row+1)*ch-2};
+            ImGui::GetWindowDrawList()->AddRectFilled(cursor,{cursor.x+cw,cursor.y+2},palette().accent);
+            if(io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_V)) {
+                if(auto* text=ImGui::GetClipboardText()) t.terminal_input+=text;
+            } else if(io.KeyCtrl) {
+                for(int k=0;k<26;++k)if(ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_A+k)))t.terminal_input+=static_cast<char>(1+k);
+            } else {
+                for(auto c:io.InputQueueCharacters) if(c>=32) {
+                    char utf8[5]{};ImTextCharToUtf8(utf8,c);t.terminal_input+=utf8;
+                }
+            }
+            const std::pair<ImGuiKey,const char*> keys[]={{ImGuiKey_Enter,"\r"},{ImGuiKey_Backspace,"\x7f"},
+                {ImGuiKey_Tab,"\t"},{ImGuiKey_Escape,"\x1b"},{ImGuiKey_UpArrow,"\x1b[A"},{ImGuiKey_DownArrow,"\x1b[B"},
+                {ImGuiKey_RightArrow,"\x1b[C"},{ImGuiKey_LeftArrow,"\x1b[D"},{ImGuiKey_Delete,"\x1b[3~"}};
+            for(auto [key,value]:keys)if(ImGui::IsKeyPressed(key))t.terminal_input+=value;
+        }
+        ImGui::PopFont();
+    }
+    ImGui::End();
+}
 void draw_patch(app::AppState& s,app::Tab& t) {
     if(!t.editor_path.empty()){editor(s,t);return;}
     if(t.path.empty() && t.selected.empty()) {tint(palette().textMuted,"Select a changed file or a commit to review its patch.");return;}
@@ -346,6 +380,8 @@ void draw_repository(app::AppState& s) {
         if(ImGui::Begin("Activity",&s.show_activity))for(const auto& e:s.log)ImGui::TextWrapped("%s",e.text.c_str());
         ImGui::End();
     }
+    if(t && t->hosting.open)hosted_window(s,*t);
+    if(t && t->terminal_open)draw_terminal(*t);
     repo_dialogs(s);
 }
 }

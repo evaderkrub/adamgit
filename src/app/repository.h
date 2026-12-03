@@ -1,4 +1,5 @@
 #pragma once
+#include "app/hosting.h"
 #include <string>
 #include <vector>
 
@@ -47,6 +48,7 @@ struct Patch {
 };
 struct Tab {
     Snapshot repo;
+    Hosting hosting;
     int depth = 300;
     std::string filter, author_filter, date_from, date_to, path_filter;
     std::string selected, compare, path, message, details_key;
@@ -57,6 +59,10 @@ struct Tab {
     std::string file_filter, editor_path, editor_text, editor_saved, blame_text;
     int selected_hunk = -1, selected_line = -1;
     bool files_loaded = false;
+    bool terminal_open = false, terminal_running = false;
+    int terminal_rows = 20, terminal_columns = 80;
+    std::string terminal_output, terminal_input;
+    int terminal_cursor_row = 0, terminal_cursor_column = 0;
 };
 void assign_lanes(std::vector<Revision>& history);
 }

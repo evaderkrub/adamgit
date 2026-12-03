@@ -91,6 +91,7 @@ void repo_menus(app::AppState& s) {
 }
 void repo_toolbar(app::AppState& s) {
     if(ImGui::Shortcut(ImGuiMod_Ctrl|ImGuiKey_O,ImGuiInputFlags_RouteGlobal)) repo_dialog(s,Action::Refresh);
+    if(s.tab() && ImGui::Shortcut(ImGuiMod_Ctrl|ImGuiKey_GraveAccent,ImGuiInputFlags_RouteGlobal))s.tab()->terminal_open=!s.tab()->terminal_open;
     if(ImGui::Shortcut(ImGuiKey_F5,ImGuiInputFlags_RouteGlobal)) repo_run(s,Action::Refresh);
     auto t=s.tab();if(!t)return;
     const float height=ImGui::GetFrameHeight()+ImGui::GetStyle().WindowPadding.y;
@@ -122,6 +123,9 @@ void repo_toolbar(app::AppState& s) {
                 if(ImGui::MenuItem("Fetch")) repo_dialog(s,Action::Fetch,remote);
                 if(ImGui::MenuItem("Pull")) repo_dialog(s,Action::Pull,remote);
                 if(ImGui::MenuItem("Push")) repo_dialog(s,Action::Push,remote);
+                ImGui::Separator();
+                if(ImGui::MenuItem("Issues & reviews",nullptr,t->hosting.open)) t->hosting.open=!t->hosting.open;
+                if(ImGui::MenuItem("Terminal",nullptr,t->terminal_open)) t->terminal_open=!t->terminal_open;
             }
             ImGui::EndDisabled();ImGui::EndMenuBar();
         }
