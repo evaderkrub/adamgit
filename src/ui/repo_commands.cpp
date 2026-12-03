@@ -78,6 +78,7 @@ void repo_menus(app::AppState& s) {
     if(ImGui::BeginMenu("Repository",t && !s.busy)) {
         if(ImGui::MenuItem("Refresh","F5"))repo_run(s,Action::Refresh);
         item(s,Action::Identity,t->repo.author,t->repo.email);
+        ImGui::MenuItem("Commit signing",nullptr,&t->signing_options);
         ImGui::MenuItem("Auto-stash before pull",nullptr,&s.settings.auto_stash);
         ImGui::MenuItem("Fetch every five minutes",nullptr,&s.settings.auto_fetch);
         ImGui::Separator();
@@ -137,6 +138,17 @@ void repo_toolbar(app::AppState& s) {
     ImGui::End();
 }
 void repo_dialogs(app::AppState& s) {
+    if(auto* t=s.tab();t && t->signing_options) {
+        ImGui::OpenPopup("Commit signing");
+        if(ImGui::BeginPopupModal("Commit signing",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+            ImGui::TextWrapped("Choose an exported OpenPGP secret key for this repository session.");
+            ImGui::SetNextItemWidth(ImGui::GetFontSize()*32);ImGui::InputTextWithHint("Key file","Absolute path to .asc or .gpg",&t->signing_key);
+            ImGui::InputText("Passphrase",&t->passphrase,ImGuiInputTextFlags_Password);
+            if(ImGui::Button("Done")){t->signing_options=false;ImGui::CloseCurrentPopup();}
+            ImGui::SameLine();if(ImGui::Button("Clear key")){t->signing_key.clear();t->passphrase.clear();}
+            ImGui::EndPopup();
+        }
+    }
     if(!s.dialog) return;
     auto a=*s.dialog;const auto spec=form(a);
     const std::string title=s.dialog_title+"###Repository action";

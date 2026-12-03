@@ -37,7 +37,7 @@ struct Request {
     std::string root, value, extra, username, token;
     int depth = 300;
     bool auto_stash = true, background = false;
-    std::string credential_origin;
+    std::string credential_origin, signing_key, passphrase;
 };
 struct PatchRow {
     std::string text;
@@ -62,6 +62,8 @@ struct Tab {
     std::string file_filter, editor_path, editor_text, editor_saved, blame_text;
     int selected_hunk = -1, selected_line = -1;
     bool files_loaded = false;
+    std::string signing_key, passphrase;
+    bool signing_options=false;
     bool terminal_open = false, terminal_running = false;
     int terminal_rows = 20, terminal_columns = 80;
     std::string terminal_output, terminal_input;

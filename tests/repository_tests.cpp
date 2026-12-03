@@ -78,17 +78,29 @@ void repository() {
     d.run(Action::ResetHard,first);require(d.tab.repo.changes.empty(),"hard reset");
     d.run(Action::CherryPick,topic);require(std::any_of(d.tab.repo.history.begin(),d.tab.repo.history.end(),[&](auto& c){return c.id==d.tab.repo.head && c.subject=="Topic";}),"cherry-pick");
     d.run(Action::Amend,"Amended subject");require(std::any_of(d.tab.repo.history.begin(),d.tab.repo.history.end(),[&](auto& c){return c.id==d.tab.repo.head && c.subject=="Amended subject";}),"amend");
+    std::string plan;
+    ok=platform::rebase_plan(d.tab.repo.root,first,plan,d.error);require(ok && plan.starts_with("pick "),"rebase plan");
+    plan="reword "+d.tab.repo.head+" Replayed subject";
+    d.run(Action::InteractiveRebase,first,plan);
+    require(std::any_of(d.tab.repo.history.begin(),d.tab.repo.history.end(),[&](auto& c){return c.id==d.tab.repo.head && c.subject=="Replayed subject";}),"reword replay");
     fs::remove(fs::path(d.tab.repo.root)/"sample.txt");d.run(Action::StageAll);
     require(d.tab.repo.changes.size()==1 && d.tab.repo.changes.front().status=='D' && d.tab.repo.changes.front().staged,"stage deleted file");
 }
 }
-int main(int argc,char**) {
+int main(int argc,char** argv) {
     try {
         app::HostProject p;
         require(app::parse_remote("git@gitlab.com:group/sub/project.git",p) && p.gitlab && p.path=="group/sub/project","GitLab group parsing");
         require(app::parse_remote("https://github.com/Rising-Edge-Systems/gitslop.git",p) && !p.gitlab,"GitHub parsing");
         require(!app::parse_remote("C:/local/project",p),"local path detection");
-        if(argc>1) {
+        if(argc==4 && std::string(argv[1])=="--sign") {
+            Driver signed_repo;signed_repo.tab.repo.root=argv[2];signed_repo.run(Action::Init);
+            signed_repo.run(Action::Identity,"Signing Test","test@example.test");
+            signed_repo.add("test.txt","signed\n");signed_repo.run(Action::StageAll);
+            app::Request request;request.action=Action::Commit;request.root=argv[2];request.signing_key=argv[3];request.value="Signed commit";
+            bool ok=platform::execute(request,signed_repo.tab.repo,signed_repo.error);
+            require(ok,signed_repo.error);
+        } else if(argc>1) {
             app::Hosting h;h.project=p;h.request=app::HostAction::Issues;
             auto result=platform::host_request(h,{});require(result.error.empty(),result.error);
             std::cout<<"GitHub issue API returned "<<result.state.items.size()<<" issues\n";

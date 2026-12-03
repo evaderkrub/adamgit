@@ -1,4 +1,5 @@
 #include "platform/git_internal.h"
+#include <git2/sys/errors.h>
 #include <filesystem>
 #include <algorithm>
 
@@ -33,7 +34,7 @@ void update_index(git_repository* r, const app::Request& q) {
     }
     check(git_index_write(idx));
 }
-void commit(git_repository* r, const std::string& message, bool amend) {
+void commit(git_repository* r, const std::string& message, bool amend,const Signing& signing) {
     if(message.find_first_not_of(" \t\r\n")==std::string::npos) throw std::runtime_error("Enter a commit message.");
     auto sig=signature(r);
     auto idx=index(r);
@@ -53,13 +54,32 @@ void commit(git_repository* r, const std::string& message, bool amend) {
     }
     std::vector<const git_commit*> ptrs;
     for(auto& p : parents) ptrs.push_back(p);
+    const git_signature* author=sig;
+    Commit original;
+    Ref before;
+    auto status=git_repository_head(before.out(),r);
+    if(status!=GIT_EUNBORNBRANCH)check(status);
     if(amend) {
         if(parents.empty() || state!=GIT_REPOSITORY_STATE_NONE) throw std::runtime_error("Amend requires an existing HEAD and no active operation.");
-        check(git_commit_amend(&id,parents.front(),"HEAD",nullptr,sig,nullptr,message.c_str(),t));
+        original=std::move(parents.front());
+        author=git_commit_author(original);
+        parents.clear();ptrs.clear();
+        for(unsigned i=0;i<git_commit_parentcount(original);++i)parents.push_back(revision(r,oid(git_commit_parent_id(original,i))));
+        for(auto& p:parents)ptrs.push_back(p);
+    } else if(parents.size()==1 && state==GIT_REPOSITORY_STATE_NONE && git_oid_equal(git_commit_tree_id(parents.front()),&tree_id))
+        throw std::runtime_error("Stage changes before committing.");
+    if(state==GIT_REPOSITORY_STATE_CHERRYPICK) {
+        original=revision(r,"CHERRY_PICK_HEAD");
+        author=git_commit_author(original);
+    }
+    signing.create(id,author,sig,message.c_str(),t,ptrs.size(),ptrs.data());
+    Ref updated;
+    if(status==GIT_EUNBORNBRANCH) {
+        Ref symbolic;check(git_reference_lookup(symbolic.out(),r,"HEAD"));
+        check(git_reference_create(updated.out(),r,git_reference_symbolic_target(symbolic),&id,0,message.c_str()));
     } else {
-        if(parents.size()==1 && state==GIT_REPOSITORY_STATE_NONE && git_oid_equal(git_commit_tree_id(parents.front()),&tree_id))
-            throw std::runtime_error("Stage changes before committing.");
-        check(git_commit_create(&id,r,"HEAD",sig,sig,nullptr,message.c_str(),t,ptrs.size(),ptrs.data()));
+        auto expected=amend?git_commit_id(original):git_commit_id(parents.front());
+        check(git_reference_create_matching(updated.out(),r,git_reference_name(before),&id,1,expected,message.c_str()));
     }
     if(state!=GIT_REPOSITORY_STATE_NONE) check(git_repository_state_cleanup(r));
 }
@@ -90,6 +110,15 @@ void stash(git_repository* r,const app::Request& q) {
     else check(git_stash_drop(r,i));
 }
 bool conflicted(git_repository* r) { auto i=index(r); return git_index_has_conflicts(i)!=0; }
+int rebase_sign(git_oid* id,const git_signature* author,const git_signature* committer,const char*,const char* message,
+                const git_tree* tree,size_t count,const git_commit* parents[],void* data) {
+    try {static_cast<const Signing*>(data)->create(*id,author,committer,message,tree,count,parents);return 0;}
+    catch(const std::exception& e){git_error_set_str(GIT_ERROR_CALLBACK,e.what());return -1;}
+}
+git_rebase_options rebase_options(const Signing& signing) {
+    git_rebase_options opts=GIT_REBASE_OPTIONS_INIT;
+    opts.commit_create_cb=rebase_sign;opts.payload=const_cast<Signing*>(&signing);return opts;
+}
 void advance(git_repository* r,git_rebase* rb,bool resume) {
     auto sig=signature(r);
     for(;;) {
@@ -107,13 +136,13 @@ void advance(git_repository* r,git_rebase* rb,bool resume) {
     }
     check(git_rebase_finish(rb,sig));
 }
-void integrate(git_repository* r,Action action,const std::string& target) {
+void integrate(git_repository* r,Action action,const std::string& target,const Signing& signing) {
     auto c=revision(r,target);
     Annotated annotation;
     check(git_annotated_commit_lookup(annotation.out(),r,git_commit_id(c)));
     if(action==Action::Rebase) {
         Rebase rb;
-        check(git_rebase_init(rb.out(),r,nullptr,annotation,nullptr,nullptr));
+        auto opts=rebase_options(signing);check(git_rebase_init(rb.out(),r,nullptr,annotation,nullptr,&opts));
         advance(r,rb,false); return;
     }
     std::string message;
@@ -138,13 +167,14 @@ void integrate(git_repository* r,Action action,const std::string& target) {
     } else if(action==Action::CherryPick) {
         check(git_cherrypick(r,c,nullptr)); message=str(git_commit_message(c));
     } else {check(git_revert(r,c,nullptr)); message="Revert \""+str(git_commit_summary(c))+"\"";}
-    if(!conflicted(r)) commit(r,message,false);
+    if(!conflicted(r)) commit(r,message,false,signing);
 }
 
 
 }
 void transfer(git_repository* r,const app::Request& q);
 void mutate(git_repository* r,const app::Request& q) {
+    const Signing signing(r,q);
     const int state=git_repository_state(r);
     if(state!=GIT_REPOSITORY_STATE_NONE) {
         if(q.action!=Action::Refresh && q.action!=Action::Stage && q.action!=Action::StageAll &&
@@ -156,12 +186,12 @@ void mutate(git_repository* r,const app::Request& q) {
     switch(q.action) {
     case Action::Refresh: case Action::Init: case Action::Clone: return;
     case Action::Stage: case Action::Unstage: case Action::StageAll: case Action::UnstageAll: update_index(r,q); return;
-    case Action::Commit: case Action::Amend: commit(r,q.value,q.action==Action::Amend);return;
+    case Action::Commit: case Action::Amend: commit(r,q.value,q.action==Action::Amend,signing);return;
     case Action::Branch: {
         auto c=revision(r,q.extra.empty()?"HEAD":q.extra);
         check(git_branch_create(ref.out(),r,q.value.c_str(),c,0)); return;
     }
-    case Action::InteractiveRebase: replay(r,q);return;
+    case Action::InteractiveRebase: replay(r,q,signing);return;
     case Action::Checkout: switch_to(r,q.value);return;
     case Action::DeleteBranch: check(git_branch_lookup(ref.out(),r,q.value.c_str(),GIT_BRANCH_LOCAL));check(git_branch_delete(ref));return;
     case Action::Tag: {
@@ -191,7 +221,7 @@ void mutate(git_repository* r,const app::Request& q) {
                 }
             }
             try {
-                integrate(r,Action::Pull,git_reference_name(up));
+                integrate(r,Action::Pull,git_reference_name(up),signing);
             } catch(...) {
                 if(saved && git_repository_state(r)==GIT_REPOSITORY_STATE_NONE) {
                     app::Request pop;pop.action=Action::PopStash;pop.value=oid(&autosaved);stash(r,pop);
@@ -214,16 +244,16 @@ void mutate(git_repository* r,const app::Request& q) {
         check(git_config_set_string(local,"user.email",q.extra.c_str()));return;
     }
     case Action::Stash: case Action::PopStash: case Action::ApplyStash: case Action::DropStash: stash(r,q);return;
-    case Action::Merge: case Action::Rebase: case Action::CherryPick: case Action::Revert: integrate(r,q.action,q.value);return;
+    case Action::Merge: case Action::Rebase: case Action::CherryPick: case Action::Revert: integrate(r,q.action,q.value,signing);return;
     case Action::Continue: {
         if(state==GIT_REPOSITORY_STATE_REBASE_MERGE) {
-            Rebase rb;check(git_rebase_open(rb.out(),r,nullptr));advance(r,rb,true); return;
+            Rebase rb;auto opts=rebase_options(signing);check(git_rebase_open(rb.out(),r,&opts));advance(r,rb,true); return;
         }
         if(state!=GIT_REPOSITORY_STATE_MERGE && state!=GIT_REPOSITORY_STATE_CHERRYPICK && state!=GIT_REPOSITORY_STATE_REVERT)
             throw std::runtime_error("This repository operation cannot be continued here.");
         Buffer msg;
         check(git_repository_message(&msg.value,r));
-        commit(r,q.value.empty()?str(msg.value.ptr):q.value,false);return;
+        commit(r,q.value.empty()?str(msg.value.ptr):q.value,false,signing);return;
     }
     case Action::Abort: {
         if(state==GIT_REPOSITORY_STATE_REBASE_MERGE) {

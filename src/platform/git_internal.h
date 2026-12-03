@@ -15,6 +15,9 @@ public:
     Handle(const Handle&) = delete;
     Handle& operator=(const Handle&) = delete;
     Handle(Handle&& other) noexcept : ptr(std::exchange(other.ptr, nullptr)) {}
+    Handle& operator=(Handle&& other) noexcept {
+        if(this!=&other){Free(ptr);ptr=std::exchange(other.ptr,nullptr);}return *this;
+    }
     T** out() { Free(std::exchange(ptr, nullptr)); return &ptr; }
     operator T*() const { return ptr; }
 };
@@ -82,7 +85,14 @@ inline Sig signature(git_repository* r) {
 struct Strings { git_strarray value{}; ~Strings(){git_strarray_dispose(&value);} };
 struct Buffer { git_buf value{}; ~Buffer(){git_buf_dispose(&value);} };
 void snapshot(git_repository* repo, int depth, app::Snapshot& result);
-void replay(git_repository* repo,const app::Request& request);
+struct Signing {
+    git_repository* r;
+    const app::Request& request;
+    bool required=false;
+    Signing(git_repository*,const app::Request&);
+    void create(git_oid&,const git_signature*,const git_signature*,const char*,const git_tree*,size_t,const git_commit**) const;
+};
+void replay(git_repository* repo,const app::Request& request,const Signing& signing);
 void mutate(git_repository* repo, const app::Request& request);
 void clone(const app::Request& request, Repo& result);
 }

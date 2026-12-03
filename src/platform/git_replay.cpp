@@ -15,7 +15,7 @@ std::vector<std::string> series(git_repository* r,const std::string& base) {
     std::reverse(ids.begin(),ids.end());return ids;
 }
 }
-void replay(git_repository* r,const app::Request& q) {
+void replay(git_repository* r,const app::Request& q,const Signing& signing) {
     auto src=series(r,q.value);
     std::set<std::string> available(src.begin(),src.end());
     if(src.empty())throw std::runtime_error("There are no commits above this base.");
@@ -48,7 +48,7 @@ void replay(git_repository* r,const app::Request& q) {
         std::string msg=str(git_commit_message(source));
         if(squash)msg=str(git_commit_message(prior))+(action=="squash"?"\n\n"+msg:"");
         if(action=="reword"){std::getline(fields>>std::ws,msg);if(msg.empty())throw std::runtime_error("Add a new subject after the SHA for reword.");}
-        check(git_commit_create(&tip,r,nullptr,squash?git_commit_author(prior):git_commit_author(source),sig,nullptr,msg.c_str(),tree,1,parents));
+        signing.create(tip,squash?git_commit_author(prior):git_commit_author(source),sig,msg.c_str(),tree,1,parents);
     }
     if(!available.empty())throw std::runtime_error("Include every commit in the plan. Use drop to omit one.");
     Ref head;check(git_repository_head(head.out(),r));

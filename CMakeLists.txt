@@ -121,12 +121,14 @@ function(app_warnings target)
   target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
 endfunction()
 
+include(cmake/OpenPGP.cmake)
+
 # Application state has no window or ImGui dependency, so console tests link it alone.
 add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp src/app/conflict.cpp src/app/hosting.cpp src/platform/hosting.cpp
-  src/platform/git_actions.cpp src/platform/git_replay.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
+  src/platform/git_sign.cpp src/platform/git_actions.cpp src/platform/git_replay.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
   src/platform/git_snapshot.cpp)
 target_include_directories(app_core PUBLIC src)
-target_link_libraries(app_core PUBLIC libgit2package CURL::libcurl nlohmann_json::nlohmann_json)
+target_link_libraries(app_core PUBLIC openpgp libgit2package CURL::libcurl nlohmann_json::nlohmann_json)
 app_warnings(app_core)
 
 set(IMGUI_SOURCES ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
@@ -165,6 +167,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STA
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
+  COMMAND ${CMAKE_COMMAND} "-DCARGO=${CARGO}" "-DMANIFEST=${pgp_manifest}" "-DDEST=$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/openpgp" -P "${CMAKE_SOURCE_DIR}/cmake/StageCryptoLicenses.cmake"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${sshcore_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/libssh2.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${curl_SOURCE_DIR}/COPYING" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/curl.txt"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${json_SOURCE_DIR}/LICENSE.MIT" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses/json.txt"

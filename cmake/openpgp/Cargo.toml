@@ -1,0 +1,13 @@
+[package]
+name = "gitslop-pgp"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+pgp = { version = "=0.21.1", default-features = false }
+rand = "0.8.6"
+
