@@ -149,6 +149,9 @@ bool Terminal::start(const app::Tab &tab, std::string &error) {
     std::vector<char> buffer(size);
     STARTUPINFOEXW info{};
     info.StartupInfo.cb = sizeof(info);
+    // Null standard handles let the attached console supply its own streams.
+    // Otherwise a console parent can pass its redirected handles into cmd.exe.
+    info.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     info.lpAttributeList = reinterpret_cast<PPROC_THREAD_ATTRIBUTE_LIST>(buffer.data());
     if (!InitializeProcThreadAttributeList(info.lpAttributeList, 1, 0, &size))
         return fail();
@@ -158,9 +161,7 @@ bool Terminal::start(const app::Tab &tab, std::string &error) {
     wchar_t system[MAX_PATH]{};
     GetSystemDirectoryW(system, MAX_PATH);
     auto shell = std::filesystem::path(system) / L"cmd.exe";
-    // A launcher such as CTest may itself have redirected standard handles.
-    // Bind the interactive shell explicitly to the attached pseudoconsole.
-    std::wstring command = L"cmd.exe /D /S /C \"\"" + shell.wstring() + L"\" /D <CONIN$ >CONOUT$ 2>&1\"";
+    std::wstring command = L"cmd.exe /D";
     bool ok = attr &&
               CreateProcessW(shell.c_str(), command.data(), nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT,
                              nullptr, path_from_utf8(tab.repo.root).c_str(), &info.StartupInfo, &pi);

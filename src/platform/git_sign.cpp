@@ -5,6 +5,13 @@ namespace tpl::platform::git {
 extern "C" bool gitslop_pgp_sign(const unsigned char *, size_t, const char *, const unsigned char *, size_t,
                                  unsigned char *, size_t);
 Signing::Signing(git_repository *repo, const app::Request &q) : r(repo), request(q) {
+    using app::Action;
+    switch(q.action) {
+    case Action::Commit: case Action::Amend: case Action::Merge: case Action::Rebase:
+    case Action::InteractiveRebase: case Action::CherryPick: case Action::Revert:
+    case Action::Continue: case Action::Pull: break;
+    default: return;
+    }
     Handle<git_config, git_config_free> cfg;
     check(git_repository_config_snapshot(cfg.out(), r));
     int value = 0;
