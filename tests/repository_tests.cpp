@@ -73,6 +73,13 @@ void repository() {
     copy.run(Action::Push,"publish");copy.run(Action::Fetch,"publish");
     d.run(Action::AddRemote,"publish",dest);d.run(Action::Fetch,"publish");d.run(Action::Checkout,"publish/delivery");
     require(d.tab.repo.head==copy.tab.repo.head,"remote push");
+    copy.run(Action::SetUpstream,"publish/delivery");
+    d.run(Action::Branch,"deliver-next");d.run(Action::Checkout,"deliver-next");
+    d.add("incoming.txt","from remote");d.run(Action::StageAll);d.run(Action::Commit,"Incoming file");
+    d.run(Action::RenameBranch,"deliver-next","delivery");d.run(Action::Push,"publish");
+    copy.add("draft.txt","keep draft");copy.run(Action::Pull,"publish");
+    require(fs::exists(fs::path(copy.tab.repo.root)/"incoming.txt") && fs::exists(fs::path(copy.tab.repo.root)/"draft.txt"),"auto-stash pull");
+    require(copy.tab.repo.stashes.empty(),"successful pull restored stash");
     d.run(Action::Checkout,"main");d.run(Action::Revert,topic);require(d.tab.repo.operation.empty(),"revert completed");
     d.run(Action::ResetSoft,first);require(d.tab.repo.head==first&&!d.tab.repo.changes.empty(),"soft reset");
     d.run(Action::ResetHard,first);require(d.tab.repo.changes.empty(),"hard reset");
@@ -83,6 +90,11 @@ void repository() {
     plan="reword "+d.tab.repo.head+" Replayed subject";
     d.run(Action::InteractiveRebase,first,plan);
     require(std::any_of(d.tab.repo.history.begin(),d.tab.repo.history.end(),[&](auto& c){return c.id==d.tab.repo.head && c.subject=="Replayed subject";}),"reword replay");
+    auto linked=(temp.root/"linked checkout").string();
+    d.run(Action::WorktreeAdd,"linked-topic",linked);
+    require(!d.tab.repo.worktrees.empty() && fs::exists(fs::path(linked)/"sample.txt"),"linked checkout");
+    d.run(Action::WorktreeLock,"linked-topic","test");d.run(Action::WorktreeUnlock,"linked-topic");
+    d.run(Action::WorktreeRemove,"linked-topic");require(!fs::exists(linked),"clean worktree removal");
     fs::remove(fs::path(d.tab.repo.root)/"sample.txt");d.run(Action::StageAll);
     require(d.tab.repo.changes.size()==1 && d.tab.repo.changes.front().status=='D' && d.tab.repo.changes.front().staged,"stage deleted file");
 }

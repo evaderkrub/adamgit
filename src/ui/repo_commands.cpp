@@ -20,6 +20,17 @@ Form form(Action a) {
     case Action::Branch:return {"Create branch","Branch name","Start revision"};
     case Action::Tag:return {"Create tag","Tag name","Target revision"};
     case Action::Checkout:return {"Check out","Branch, tag or commit"};
+    case Action::RenameBranch:return {"Rename branch","Local branch","New name"};
+    case Action::SetUpstream:return {"Set upstream","Remote tracking branch"};
+    case Action::SetRemoteUrl:return {"Change remote URL","Remote","New URL"};
+    case Action::PushTag:return {"Push tag","Remote","Tag"};
+    case Action::WorktreeAdd:return {"Add worktree","Branch / worktree name","Destination folder"};
+    case Action::WorktreeRemove:return {"Remove worktree","Worktree name",nullptr,"This removes the linked checkout directory and its registration."};
+    case Action::WorktreeLock:return {"Lock worktree","Worktree name","Reason"};
+    case Action::WorktreeUnlock:return {"Unlock worktree","Worktree name"};
+    case Action::SubmoduleAdd:return {"Add submodule","Relative path","Clone URL"};
+    case Action::SubmoduleUpdate:return {"Initialize or update submodule","Submodule"};
+    case Action::SubmoduleSync:return {"Sync submodule URL","Submodule"};
     case Action::DeleteBranch:return {"Delete branch","Local branch",nullptr,"This removes the local branch reference."};
     case Action::DeleteTag:return {"Delete tag","Tag",nullptr,"This removes the local tag reference."};
     case Action::AddRemote:return {"Add remote","Remote name","URL or local path"};
@@ -47,7 +58,7 @@ Form form(Action a) {
     }
 }
 bool opening(Action a) {return a==Action::Init || a==Action::Refresh || a==Action::Clone;}
-bool network(Action a) {return a==Action::Fetch || a==Action::Pull || a==Action::Push || a==Action::Clone;}
+bool network(Action a) {return a==Action::Fetch || a==Action::Pull || a==Action::Push || a==Action::Clone || a==Action::PushTag || a==Action::SubmoduleUpdate || a==Action::SubmoduleAdd;}
 void item(app::AppState& s,Action a,std::string value={},std::string extra={}) {
     if(ImGui::MenuItem(form(a).title)) repo_dialog(s,a,std::move(value),std::move(extra));
 }
@@ -83,8 +94,15 @@ void repo_menus(app::AppState& s) {
         ImGui::MenuItem("Fetch every five minutes",nullptr,&s.settings.auto_fetch);
         ImGui::Separator();
         item(s,Action::Branch,{},rev);item(s,Action::Checkout);item(s,Action::Tag,{},rev);
-        item(s,Action::DeleteBranch);item(s,Action::DeleteTag);ImGui::Separator();
-        item(s,Action::AddRemote);item(s,Action::DeleteRemote);item(s,Action::Stash);
+        item(s,Action::RenameBranch,t->repo.branch);item(s,Action::SetUpstream);
+        item(s,Action::DeleteBranch);item(s,Action::DeleteTag);item(s,Action::PushTag,"origin");ImGui::Separator();
+        if(ImGui::BeginMenu("Worktrees")){
+            item(s,Action::WorktreeAdd);item(s,Action::WorktreeRemove);item(s,Action::WorktreeLock);item(s,Action::WorktreeUnlock);ImGui::EndMenu();
+        }
+        if(ImGui::BeginMenu("Submodules")){
+            item(s,Action::SubmoduleAdd);item(s,Action::SubmoduleUpdate);item(s,Action::SubmoduleSync);ImGui::EndMenu();
+        }
+        item(s,Action::AddRemote);item(s,Action::SetRemoteUrl,"origin");item(s,Action::DeleteRemote);item(s,Action::Stash);
         ImGui::EndMenu();
     }
     if(ImGui::BeginMenu("History",t && !s.busy)) {
@@ -99,6 +117,23 @@ void repo_toolbar(app::AppState& s) {
     if(s.tab() && ImGui::Shortcut(ImGuiMod_Ctrl|ImGuiKey_GraveAccent,ImGuiInputFlags_RouteGlobal))s.tab()->terminal_open=!s.tab()->terminal_open;
     if(ImGui::Shortcut(ImGuiKey_F5,ImGuiInputFlags_RouteGlobal)) repo_run(s,Action::Refresh);
     auto t=s.tab();if(!t)return;
+    if(s.tabs.size()>1) {
+        const auto flags=ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoSavedSettings;
+        if(ImGui::BeginViewportSideBar("##Repository tabs",ImGui::GetMainViewport(),ImGuiDir_Up,ImGui::GetFrameHeightWithSpacing(),flags)) {
+            ImGui::BeginDisabled(s.busy);
+            for(int i=0;i<static_cast<int>(s.tabs.size());++i) {
+                if(i)ImGui::SameLine();
+                ImGui::PushID(s.tabs[i].repo.root.c_str());
+                auto label=s.tabs[i].repo.name;
+                if(ImGui::Selectable(label.c_str(),s.active==i,0,{ImGui::CalcTextSize(label.c_str()).x+ImGui::GetFontSize(),0})) {
+                    s.active=i;t=s.tab();s.status=t->repo.root;
+                }
+                ImGui::SetItemTooltip("%s",s.tabs[i].repo.root.c_str());ImGui::PopID();
+            }
+            ImGui::EndDisabled();
+        }
+        ImGui::End();
+    }
     const float height=ImGui::GetFrameHeight()+ImGui::GetStyle().WindowPadding.y;
     if(ImGui::BeginViewportSideBar("##Repositories",ImGui::GetMainViewport(),ImGuiDir_Up,height,ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_MenuBar)) {
         if(ImGui::BeginMenuBar()) {

@@ -173,6 +173,7 @@ void integrate(git_repository* r,Action action,const std::string& target,const S
 
 }
 void transfer(git_repository* r,const app::Request& q);
+void manage_checkout(git_repository* r,const app::Request& q);
 void mutate(git_repository* r,const app::Request& q) {
     const Signing signing(r,q);
     const int state=git_repository_state(r);
@@ -193,6 +194,17 @@ void mutate(git_repository* r,const app::Request& q) {
     }
     case Action::InteractiveRebase: replay(r,q,signing);return;
     case Action::Checkout: switch_to(r,q.value);return;
+    case Action::WorktreeAdd:case Action::WorktreeRemove:case Action::WorktreeLock:case Action::WorktreeUnlock:
+    case Action::SubmoduleAdd:case Action::SubmoduleUpdate:case Action::SubmoduleSync:manage_checkout(r,q);return;
+    case Action::SetRemoteUrl:check(git_remote_set_url(r,q.value.c_str(),q.extra.c_str()));return;
+    case Action::RenameBranch:{
+        Ref renamed;check(git_branch_lookup(ref.out(),r,q.value.c_str(),GIT_BRANCH_LOCAL));
+        check(git_branch_move(renamed.out(),ref,q.extra.c_str(),0));return;
+    }
+    case Action::SetUpstream:{
+        check(git_repository_head(ref.out(),r));check(git_branch_set_upstream(ref,q.value.c_str()));return;
+    }
+    case Action::PushTag:transfer(r,q);return;
     case Action::DeleteBranch: check(git_branch_lookup(ref.out(),r,q.value.c_str(),GIT_BRANCH_LOCAL));check(git_branch_delete(ref));return;
     case Action::Tag: {
         auto c=revision(r,q.extra.empty()?"HEAD":q.extra);
