@@ -94,7 +94,7 @@ function(app_warnings target)
 endfunction()
 
 # Application state has no window or ImGui dependency, so console tests link it alone.
-add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp src/app/hosting.cpp src/platform/hosting.cpp
+add_library(app_core STATIC src/app/state.cpp src/app/graph.cpp src/app/conflict.cpp src/app/hosting.cpp src/platform/hosting.cpp
   src/platform/git_actions.cpp src/platform/git_diff.cpp src/platform/git_remote.cpp
   src/platform/git_snapshot.cpp)
 target_include_directories(app_core PUBLIC src)
@@ -144,6 +144,10 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/README.md")
 
 if(BUILD_TESTING)
+  add_executable(repository_tests tests/repository_tests.cpp)
+  target_link_libraries(repository_tests PRIVATE app_core)
+  app_warnings(repository_tests)
+  add_test(NAME repository COMMAND repository_tests)
   add_executable(model_tests tests/model_tests.cpp)
   target_link_libraries(model_tests PRIVATE app_core)
   app_warnings(model_tests)

@@ -1,4 +1,5 @@
 #include "ui/repo_ui.h"
+#include "app/conflict.h"
 #include "ui/theme.h"
 #include "ui/workspace.h"
 #include "platform/repository.h"
@@ -198,7 +199,10 @@ void working(app::AppState& s,app::Tab& t) {
             if(ImGui::SmallButton(staged?"−###Unstage":"+###Stage"))repo_run(s,staged?Action::Unstage:Action::Stage,c.path);
             ImGui::SameLine();tint(c.status=='D'?palette().danger:c.status=='U'?palette().warning:palette().success,std::string(1,c.status));
             ImGui::SameLine();
-            if(ImGui::Selectable(c.path.c_str(),t.selected.empty()&&t.staged==staged&&t.path==c.path))repo_select(t,{},c.path,staged);
+            if(ImGui::Selectable(c.path.c_str(),t.selected.empty()&&t.staged==staged&&t.path==c.path)) {
+                repo_select(t,{},c.path,staged);
+                if(c.status=='U')platform::edit_file(t,c.path,s.error);
+            }
             if(ImGui::BeginPopupContextItem()) {
                 if(ImGui::MenuItem("Edit working file")) platform::edit_file(t,c.path,s.error);
                 if(c.status=='U') {
@@ -248,6 +252,29 @@ void editor(app::AppState& s,app::Tab& t) {
         ImGui::TextWrapped("%s",t.editor_path.c_str());
         if(ImGui::Button("Discard")){t.editor_path.clear();t.editor_text=t.editor_saved;ImGui::CloseCurrentPopup();}
         ImGui::SameLine();if(ImGui::Button("Keep editing"))ImGui::CloseCurrentPopup();ImGui::EndPopup();
+    }
+    if(std::any_of(t.repo.changes.begin(),t.repo.changes.end(),[&](auto& c){return c.path==t.editor_path && c.status=='U';})) {
+        auto chunks=app::conflicts(t.editor_text);
+        if(chunks.empty()) {
+            if(primary("Save and mark resolved") && platform::save_file(t,s.error)) {
+                repo_run(s,Action::Stage,t.editor_path);t.editor_path.clear();
+            }
+        } else {
+            for(size_t i=0;i<chunks.size();++i) {
+                auto& c=chunks[i];ImGui::PushID(static_cast<int>(i));ImGui::Separator();
+                ImGui::Text("Conflict %d of %d",static_cast<int>(i+1),static_cast<int>(chunks.size()));
+                ImGui::TextWrapped("Ours\n%s",c.ours.c_str());
+                if(!c.base.empty())ImGui::TextWrapped("Base\n%s",c.base.c_str());
+                ImGui::TextWrapped("Theirs\n%s",c.theirs.c_str());
+                const std::string* choice=nullptr;
+                auto both=c.ours+c.theirs;
+                if(ImGui::SmallButton("Accept ours"))choice=&c.ours;
+                ImGui::SameLine();if(ImGui::SmallButton("Accept theirs"))choice=&c.theirs;
+                ImGui::SameLine();if(ImGui::SmallButton("Accept both"))choice=&both;
+                ImGui::PopID();
+                if(choice){t.editor_text.replace(c.start,c.end-c.start,*choice);break;}
+            }
+        }
     }
     ImGui::PushFont(fonts().mono,0);ImGui::InputTextMultiline("##Editor",&t.editor_text,{-1,-1},ImGuiInputTextFlags_AllowTabInput);ImGui::PopFont();
 }
