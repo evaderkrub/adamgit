@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $preset = $Configuration
 if ($env:OS -eq 'Windows_NT') {
     $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+    $env:Path = (Split-Path -Parent $vswhere) + [IO.Path]::PathSeparator + $env:Path
     $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $installation) { throw 'Visual Studio C++ build tools are required.' }
     $dev = Join-Path $installation 'Common7/Tools/Launch-VsDevShell.ps1'
