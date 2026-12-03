@@ -1,0 +1,117 @@
+cmake_minimum_required(VERSION 3.24)
+cmake_policy(SET CMP0091 NEW)
+# Renaming the app: change the project name and APP_DISPLAY_NAME here; every
+# window title, log line and staged folder follows from these two values.
+project(gitslop VERSION 0.1.0 LANGUAGES C CXX)
+set(APP_DISPLAY_NAME "GitSlop")
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# Static CRT: the staged folder must run on a machine with no redistributable installed.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "Use an out-of-source build directory (see README.md)")
+endif()
+
+include(FetchContent)
+include(CTest)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+# Pinned to exact commits (SDL 3.2.28, Dear ImGui 1.92.x docking, matching test
+# engine) that are known to build together; a moving branch would let an
+# upstream change break a build nobody touched.
+FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/archive/7f3ae3d57459e59943a4ecfefc8f6277ec6bf540.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_Declare(imgui URL https://github.com/ocornut/imgui/archive/9acdfbf46810c0c74ab281ce04122c4149ae8bd1.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(SDL3 imgui)
+
+# One generated header carries the names to C++ and the resource compiler alike.
+configure_file(src/app_info.h.in "${CMAKE_BINARY_DIR}/generated/app_info.h" @ONLY)
+
+function(app_warnings target)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8)
+    target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  target_include_directories(${target} PRIVATE "${CMAKE_BINARY_DIR}/generated")
+endfunction()
+
+# Application state has no window or ImGui dependency, so console tests link it alone.
+add_library(app_core STATIC src/app/state.cpp)
+target_include_directories(app_core PUBLIC src)
+app_warnings(app_core)
+
+set(IMGUI_SOURCES ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp
+  ${imgui_SOURCE_DIR}/imgui_tables.cpp ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+  ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp
+  ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
+# Built twice: once plain for the app, once with the test-engine hooks for the
+# UI test binary, so the shipped executable carries no test code.
+function(make_imgui target)
+  add_library(${target} STATIC ${IMGUI_SOURCES})
+  target_include_directories(${target} PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
+  target_link_libraries(${target} PUBLIC SDL3::SDL3-static)
+endfunction()
+make_imgui(app_imgui)
+
+set(DESKTOP_SOURCES src/main.cpp src/platform/desktop.cpp src/ui/workspace.cpp src/ui/theme.cpp)
+if(WIN32)
+  list(APPEND DESKTOP_SOURCES src/platform/host_windows.cpp)
+  set(HOST_LIBRARIES dwmapi)
+else()
+  message(FATAL_ERROR "Only the Windows host is implemented (src/platform/host_windows.cpp).")
+endif()
+
+set(STAGE_DIR "${CMAKE_BINARY_DIR}/portable/${PROJECT_NAME}")
+add_executable(${PROJECT_NAME} WIN32 ${DESKTOP_SOURCES} src/platform/app.rc)
+target_link_libraries(${PROJECT_NAME} PRIVATE app_core app_imgui ${HOST_LIBRARIES})
+target_include_directories(${PROJECT_NAME} PRIVATE assets/icons)
+app_warnings(${PROJECT_NAME})
+# Everything the app needs at runtime is staged into this one folder.
+set_target_properties(${PROJECT_NAME} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${STAGE_DIR}")
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/fonts"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/assets/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/README.md" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/README.md")
+
+if(BUILD_TESTING)
+  add_executable(model_tests tests/model_tests.cpp)
+  target_link_libraries(model_tests PRIVATE app_core)
+  app_warnings(model_tests)
+  add_test(NAME model COMMAND model_tests)
+
+  # The staged app must start and render from its own folder.
+  add_test(NAME smoke COMMAND ${PROJECT_NAME} --smoke)
+  set_tests_properties(smoke PROPERTIES TIMEOUT 60 WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+  FetchContent_Declare(imgui_test_engine URL https://github.com/ocornut/imgui_test_engine/archive/fdc1cb0930fa9bc2bef1d884bf2c10b570d29170.tar.gz DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  FetchContent_MakeAvailable(imgui_test_engine)
+  make_imgui(app_imgui_testing)
+  target_compile_definitions(app_imgui_testing PUBLIC IMGUI_ENABLE_TEST_ENGINE IMGUI_TEST_ENGINE_ENABLE_COROUTINE_STDTHREAD_IMPL=1 IMGUI_TEST_ENGINE_ENABLE_CAPTURE=0)
+  file(GLOB ENGINE_SOURCES CONFIGURE_DEPENDS "${imgui_test_engine_SOURCE_DIR}/imgui_test_engine/*.cpp")
+  add_library(app_test_engine STATIC ${ENGINE_SOURCES})
+  target_include_directories(app_test_engine PUBLIC ${imgui_test_engine_SOURCE_DIR})
+  target_link_libraries(app_test_engine PUBLIC app_imgui_testing)
+  target_compile_definitions(app_test_engine PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+  # The end-to-end binary is the real application with the test engine linked in.
+  add_executable(ui_tests ${DESKTOP_SOURCES} tests/ui_tests.cpp)
+  target_compile_definitions(ui_tests PRIVATE TPL_TESTING SDL_MAIN_HANDLED)
+  target_include_directories(ui_tests PRIVATE assets/icons)
+  target_link_libraries(ui_tests PRIVATE app_core app_test_engine ${HOST_LIBRARIES})
+  app_warnings(ui_tests)
+  set_target_properties(ui_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
+  add_custom_command(TARGET ui_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/assets/fonts" "$<TARGET_FILE_DIR:ui_tests>/assets/fonts")
+  add_test(NAME ui_end_to_end COMMAND ui_tests)
+  # Run from a directory other than the executable's so asset lookup is
+  # proven independent of the working directory.
+  set_tests_properties(ui_end_to_end PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()

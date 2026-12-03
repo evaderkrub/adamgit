@@ -1,0 +1,23 @@
+#include <windows.h>
+// Names and version come from CMakeLists.txt so they cannot drift from the window title.
+#include "app_info.h"
+1 ICON "../../assets/icons/app.ico"
+1 VERSIONINFO
+ FILEVERSION APP_VERSION_MAJOR,APP_VERSION_MINOR,APP_VERSION_PATCH,0
+ PRODUCTVERSION APP_VERSION_MAJOR,APP_VERSION_MINOR,APP_VERSION_PATCH,0
+ FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904b0"
+  BEGIN
+   VALUE "FileDescription", APP_DISPLAY_NAME
+   VALUE "ProductName", APP_DISPLAY_NAME
+   VALUE "ProductVersion", APP_VERSION
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

@@ -1,0 +1,10 @@
+.vs/
+.vscode/
+.idea/
+*.user
+imgui.ini
+layout.ini
+settings.ini
+*.log
+build/
+out/
