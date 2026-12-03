@@ -158,11 +158,16 @@ void register_app_tests(ImGuiTestEngine *engine, app::AppState &shared) {
             SDL_Delay(10);
             ctx->Yield();
         }
+        auto* terminal=ImGui::FindWindowByName("Terminal");
+        IM_CHECK(terminal && terminal->Active);
+        ctx->MouseMoveToPos(ImVec2(terminal->Pos.x+terminal->Size.x*.5f,terminal->Pos.y+terminal->Size.y*.5f));
+        ctx->MouseClick(0);
 #ifdef _WIN32
-        s.tab()->terminal_input = "set /a 872*9\r";
+        ctx->KeyChars("set /a 872*9");
 #else
-        s.tab()->terminal_input="echo $((872*9))\r";
+        ctx->KeyChars("echo $((872*9))");
 #endif
+        ctx->KeyPress(ImGuiKey_Enter);
         for (int i = 0; i < 400 && s.tab()->terminal_output.find("7848") == std::string::npos; ++i) {
             SDL_Delay(10);
             ctx->Yield();
