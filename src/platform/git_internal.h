@@ -82,6 +82,7 @@ inline Sig signature(git_repository* r) {
 struct Strings { git_strarray value{}; ~Strings(){git_strarray_dispose(&value);} };
 struct Buffer { git_buf value{}; ~Buffer(){git_buf_dispose(&value);} };
 void snapshot(git_repository* repo, int depth, app::Snapshot& result);
+void replay(git_repository* repo,const app::Request& request);
 void mutate(git_repository* repo, const app::Request& request);
 void clone(const app::Request& request, Repo& result);
 }
